@@ -7,9 +7,8 @@ written in Go. [Nimbus](https://github.com/CodeSyncr/nimbus) is the server,
 and serves the app's pages to browsers too. One language, one codebase,
 backend included.
 
-> **Beta (0.0.10).** Everything below runs on the iOS simulator, the Android
-> emulator, in browsers and on a real iPhone; no app has shipped to a store
-> yet, and APIs may still change. See [CHANGELOG.md](CHANGELOG.md) for what's in it and what
+> **Beta (0.0.14).** No app has shipped to a store yet, and APIs may still
+> change. See [CHANGELOG.md](CHANGELOG.md) for what's in it and what
 > isn't yet.
 
 ```sh
@@ -75,7 +74,7 @@ with the debug key until you add yours to `native/android/app/build.gradle.kts`.
 | `examples/hello/` | Bridge and wire checks |
 | `examples/gallery/` | Every primitive plus a 1,000-row list, with a built-in benchmark |
 | `examples/showcase/` | Every component on a screen of its own, the source of the guide's pictures |
-| `examples/baseline/` | The same list in plain Android views, to calibrate emulator numbers |
+| `examples/baseline/` | The same list in plain Android views, to compare against |
 | `examples/fullstack/` | A Nimbus server and app sharing one contract (its own module) |
 | `api/` | Typed endpoints and a JSON client for Nimbus servers (standard library only) |
 | `router/` | Path → page matching and `router.Push`; the table comes from `pages/` (`toolchain/routes.go`) |
@@ -478,11 +477,6 @@ took to reach the screen. Single keys work as well as saving:
 r  reload    R  restart (rebuild and reinstall)    o  open the web app    c  clear    q  quit    h  help
 ```
 
-Measured on the gallery (1,000 rows): a save is on screen in **1.9–3.5 s on
-the iOS simulator and 2.7 s on the Android emulator**, of which 0.6–2.3 s is
-compiling — this Mac runs the Intel build of Go under Rosetta; the Apple
-Silicon build compiles roughly twice as fast.
-
 Like `run`, `dev` puts the shell on a connected phone when there is one
 (`-sim` for the simulator or emulator). An iPhone reaches the relay over
 Wi-Fi, so iOS asks once to let the app find devices on the local network;
@@ -534,11 +528,6 @@ Modals: `ui.Modals(c).Present(title, screen)` shows a page sheet on iOS
 each has its own stack and title bar, so `Navigation` works inside it.
 `ui.Modals(c).Dismiss()` closes it from Go, and a user's close is reported
 back.
-
-| Gallery: tap a row → detail | iOS simulator | Android emulator |
-|---|---|---|
-| Push, tap → committed | Go 2 ms; UIKit push 57–123 ms | 19 ms total |
-| Native back → Go follows | ✓ | ✓ |
 
 ## Talking to a Nimbus server
 
@@ -613,67 +602,3 @@ screen above and below; rows can differ in height (each is measured once
 shown). Scrolling renders no app components — only rows entering and
 leaving — and re-windows only when the screen nears the edge of what is
 rendered.
-
-| Gallery, 1,000 rows | iOS simulator | Android emulator |
-|---|---|---|
-| Native views at start | 256 (was 8,014) | 256 |
-| First render, Go + layout / apply | 22 ms / 84 ms (was 143 / 457) | 285 ms / 154 ms (was 1.8 s / 1 s) |
-| Tap → screen median | 2.2 ms | 25 ms (was 52) |
-| Fast scroll, 180 frames | 60 fps, 0 dropped, 37 window updates | 51.6 fps (was 38) |
-| Native views in the list after scrolling | 36 | 39 |
-
-## Phase 0d results
-
-| | iOS simulator | Android emulator* |
-|---|---|---|
-| First render, 1,000 rows (8,014 native views) | Go 21 ms + layout 128 ms; UIKit 457 ms | Go 422 ms + layout 1.4 s; apply 1 s |
-| Tap → screen (20 taps) | median **3.2 ms**, worst 5 ms | median 52 ms (frame-bound) |
-| Tap commit | 4 ops; Go 0.9 ms, layout 1.7 ms | 1 op; Go 1.7 ms, layout 3.8 ms |
-| Scroll through the list, 180 frames | **60 fps, 0 dropped** | 38 fps — plain Android views: 37 fps |
-| Typing → Go → greeting updates | ✓ | ✓ |
-| Layout of the 1,000-row screen, desktop | full 4.7 ms; one change 0.08 ms | |
-
-\* The emulator is the limit here: the same list built with plain Android
-views scrolls at the same rate. First render is slow because all 1,000 rows
-exist as native views and measure their text; a virtualized list (Phase 1)
-creates only the visible rows.
-
-## Phase 0c results
-
-| | Desktop | iOS simulator | Android emulator* |
-|---|---|---|---|
-| Swift / Kotlin byte-identical to Go (all fixtures + corrupt inputs) | ✓ | — | — |
-| Stale schema refused at start | ✓ | ✓ | ✓ |
-| Typed sync call (encode + call + decode) | — | 0.67 µs | ~17 µs |
-| 1,000-row list (strings, optional, enum, tags, map) Go → host | — | 1.66 µs/row | ~15 µs/row |
-| 1,000-node tree, Go encode / decode | 0.12 / 0.30 ms | — | — |
-| 100k typed messages, in order | — | 7 drains | 2 drains |
-| Leak check (2 soak rounds) | — | heap 871 → 871 KB | heap 665 → 665 KB |
-
-\* Emulator timings are not trustworthy (see below); a real device is next.
-
-## Phase 0b results
-
-| | Desktop C host | iOS simulator | Android emulator* |
-|---|---|---|---|
-| 100k-message burst from Go | 362 msgs/drain (8 goroutines) | 10 drains, 99 ns/msg | 2 drains |
-| Ordering kept | ✓ (per goroutine) | ✓ | ✓ |
-| Sync call | 0.48 µs | 0.42 µs | 4–10 µs |
-| Ping-pong round trip | 10 µs | 73 µs | 1.5–2.4 ms |
-| Panic text + Go stack reach native | ✓ | ✓ | ✓ |
-| Leak check: 2 soak rounds (100k calls + 100k msgs each) | heap +40 KB | heap 871 → 871 KB | heap 980 → 981 KB |
-
-\* The emulator was under heavy load (the 0a build measured 14–19 µs per
-sync call in the same session). Run back to back, 0b was no slower than
-0a. Real Android latency needs a device.
-
-## Phase 0a results (M1, Go 1.23.3)
-
-| | iOS simulator | Android emulator (API 34, arm64) |
-|---|---|---|
-| Runtime start | 0.1 ms | 21.3 ms |
-| Sync call native → Go | 0.71 µs | 1.83 µs |
-| Async ping-pong, incl. main-thread hop | 104 µs | 979 µs |
-| Go panic recovered, app keeps running | ✓ | ✓ |
-| Go goroutines → native | ✓ | ✓ |
-| 16 KB page alignment | — | ✓ (zip + ELF) |

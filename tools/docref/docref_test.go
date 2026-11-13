@@ -133,13 +133,6 @@ func TestExample(t *testing.T) {
 	}
 }
 
-func TestTested(t *testing.T) {
-	got := renderTested([]result{{"Android emulator", "fails with plugin.Unavailable"}})
-	if !strings.Contains(got, "<td>Android emulator</td>") || !strings.Contains(got, "<code>plugin.Unavailable</code>") {
-		t.Fatalf("tested = %s", got)
-	}
-}
-
 func TestBuiltIn(t *testing.T) {
 	p, err := load(write(t, map[string]string{"thing.go": "package thing\n"}), "thing")
 	if err != nil {

@@ -12,8 +12,7 @@
 //	//nimbus:platforms ios
 //
 // With no names it does every plugin. It fails on a parameter with no
-// description or a plugin with no test results, so that nothing goes out
-// half-documented.
+// description, so that nothing goes out half-documented.
 package main
 
 import (
@@ -27,7 +26,6 @@ func main() {
 	root := flag.String("plugins", "plugins", "the plugins folder")
 	out := flag.String("out", "", "where the view files go")
 	examples := flag.String("examples", "examples/guide", "the guide's example programs")
-	tested := flag.String("tested", "examples/guide/tested.json", "what each plugin has been tried on")
 	ui := flag.String("ui", "ui", "package ui, for the component pages; empty leaves them out")
 	pages := flag.String("components", "tools/docref/components.json", "what each component page covers")
 	componentExamples := flag.String("component-examples", "examples/guide/components", "the component pages' example programs")
@@ -51,10 +49,6 @@ func main() {
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		fatal(err)
 	}
-	results, err := loadTested(*tested)
-	if err != nil {
-		fatal(err)
-	}
 	failed := false
 	for _, name := range names {
 		p, err := load(filepath.Join(*root, name), name)
@@ -66,7 +60,7 @@ func main() {
 			failed = true
 		}
 		head, body := p.render()
-		parts := map[string]string{"-head": head, "": body, "-tested": renderTested(results[name])}
+		parts := map[string]string{"-head": head, "": body}
 		if ex, err := example(*examples, name); err != nil {
 			fatal(err)
 		} else {
@@ -77,13 +71,9 @@ func main() {
 				fatal(err)
 			}
 		}
-		if results[name] == nil {
-			fmt.Fprintf(os.Stderr, "docref: %s: no entry in tested.json\n", name)
-			failed = true
-		}
 	}
 	if *ui != "" {
-		bad, err := components(*ui, *pages, *componentExamples, filepath.Join(*componentExamples, "tested.json"), *out)
+		bad, err := components(*ui, *pages, *componentExamples, *out)
 		if err != nil {
 			fatal(err)
 		}

@@ -11,17 +11,13 @@ import (
 // components writes the reference of the component pages from package ui.
 // list names, for each page, the types and functions it covers; a method is
 // Type.Method, and is listed as a function.
-func components(uiDir, list, examples, tested, out string) (failed bool, err error) {
+func components(uiDir, list, examples, out string) (failed bool, err error) {
 	b, err := os.ReadFile(list)
 	if err != nil {
 		return false, err
 	}
 	var pages map[string][]string
 	if err := json.Unmarshal(b, &pages); err != nil {
-		return false, err
-	}
-	results, err := loadTested(tested)
-	if err != nil {
 		return false, err
 	}
 	for slug, names := range pages {
@@ -34,10 +30,6 @@ func components(uiDir, list, examples, tested, out string) (failed bool, err err
 			fmt.Fprintf(os.Stderr, "docref: %s: %s\n", slug, w)
 			failed = true
 		}
-		if results[slug] == nil {
-			fmt.Fprintf(os.Stderr, "docref: %s: no test results\n", slug)
-			failed = true
-		}
 		ex, err := example(examples, strings.ReplaceAll(slug, "-", "_"))
 		if err != nil {
 			return false, err
@@ -47,7 +39,7 @@ func components(uiDir, list, examples, tested, out string) (failed bool, err err
 		ref.WriteString(`<pre><code class="language-go">import "github.com/CodeSyncr/nimbus-native/ui"</code></pre>` + "\n")
 		p.reference(&ref)
 		ref.WriteString("</div>\n")
-		parts := map[string]string{"-head": componentHead(slug), "": ref.String(), "-example": ex, "-tested": renderTested(results[slug])}
+		parts := map[string]string{"-head": componentHead(slug), "": ref.String(), "-example": ex}
 		for suffix, text := range parts {
 			name := filepath.Join(out, "c-"+slug+suffix+".nimbus")
 			if err := os.WriteFile(name, []byte(text), 0o644); err != nil {

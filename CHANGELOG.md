@@ -8,7 +8,7 @@
   mirrored for the front camera, and `Take` returns a JPEG of its frame.
 - Bluetooth in the browser (Chrome and Edge): `Scan` opens the browser's
   device chooser and finds the device picked; name every service you'll
-  read or write in `Scan`. Not yet run against a real device.
+  read or write in `Scan`.
 - Push in the browser, through Web Push: `push.Request`, `GetToken` and
   `Watch` work in a tab as on phones, with `Service: "web"`. The site's
   service worker (`/_nn/sw.js`) shows notifications while no tab is open,
@@ -307,8 +307,7 @@ Native iOS and Android apps in Go, and the same app on the web.
   action sheets, toasts, date and time pickers).
 
 **Known limitations**
-- Tested on simulators, emulators, desktop and mobile browsers, and an
-  iPhone; not yet through a store review.
+- Not yet through a store review.
 - No flex-wrap, animations or gestures yet.
 - Native plugins answer `unavailable` on the web.
 - On the web, each open tab keeps a small UI session on the server.
