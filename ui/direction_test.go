@@ -21,9 +21,19 @@ func (dirApp) Render(c *Ctx) Component {
 }
 
 func withDirection(t *testing.T, d Dir) {
-	old := direction
-	direction = d
-	t.Cleanup(func() { direction = old })
+	old := direction.Load()
+	direction.Store(uint32(d))
+	t.Cleanup(func() { direction.Store(old) })
+}
+
+func TestSetDirectionWhileRunning(t *testing.T) {
+	withDirection(t, LTR)
+	h := start(t, dirApp{})
+	SetDirection(RTL)
+	h.rt.drain()
+	if f := h.frameOf("first"); f == nil || f.X != 270 {
+		t.Fatalf("after SetDirection(RTL): first at %+v, want x 270", f)
+	}
 }
 
 func lastOp[T render.Op](h *host, tag uint32) T {

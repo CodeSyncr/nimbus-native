@@ -1,13 +1,21 @@
 package ui
 
-import "github.com/CodeSyncr/nimbus-native/layout"
+import (
+	"sync/atomic"
 
-var direction = LTR
+	"github.com/CodeSyncr/nimbus-native/layout"
+)
+
+// direction is the app's Dir; SetDirection may change it from any goroutine.
+var direction atomic.Uint32
+
+func init() { direction.Store(uint32(LTR)) }
 
 // SetDirection sets the app's reading direction. Apps start left to
 // right; pass DirAuto once the app speaks a right-to-left language, so it
 // mirrors when the phone's language reads that way, or RTL to always
-// mirror. Call it from init, next to Mount.
+// mirror. Call it from init, next to Mount, or later, when someone picks a
+// language in the app: every screen renders again.
 //
 // Mirrored, rows run from the right, and Left and Right in styles mean
 // start and end. Bars, back buttons, the back swipe, screen transitions
@@ -15,7 +23,14 @@ var direction = LTR
 // 3D scenes don't.
 //
 //nimbus:param d LTR, RTL or DirAuto
-func SetDirection(d Dir) { direction = d }
+func SetDirection(d Dir) {
+	direction.Store(uint32(d))
+	live.Range(func(k, _ any) bool {
+		rt := k.(*runtime)
+		rt.do(func() { rt.dirty, rt.forceAll = true, true })
+		return true
+	})
+}
 
 // UseRTL says whether the app is laid out right to left, for a component
 // that places things by hand: a drag that should follow the finger, say.
@@ -23,7 +38,7 @@ func SetDirection(d Dir) { direction = d }
 func UseRTL(c *Ctx) bool { return c.rt.rtl() }
 
 func (rt *runtime) rtl() bool {
-	switch direction {
+	switch Dir(direction.Load()) {
 	case RTL:
 		return true
 	case DirAuto:

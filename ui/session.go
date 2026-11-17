@@ -95,6 +95,7 @@ func (s *Session) Close() {
 		s.rt.mu.Lock()
 		s.rt.closed = true
 		s.rt.mu.Unlock()
+		live.Delete(s.rt)
 	})
 }
 

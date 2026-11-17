@@ -111,10 +111,15 @@ type runtime struct {
 
 func newRuntime(root Component) *runtime {
 	ctx, end := context.WithCancel(context.Background())
-	return &runtime{root: root, ctx: ctx, endCtx: end, wake: make(chan struct{}, 1), byTag: map[uint32]*instance{},
+	rt := &runtime{root: root, ctx: ctx, endCtx: end, wake: make(chan struct{}, 1), byTag: map[uint32]*instance{},
 		lists: map[*instance]bool{}, rechild: map[*instance]bool{}, toggled: map[*instance]bool{}, queries: map[string]*queryEntry{},
 		stores: map[any]*storeState{}}
+	live.Store(rt, true)
+	return rt
 }
+
+// live are the runtimes still running: the app's, or each web session's.
+var live sync.Map
 
 // do runs f on the UI loop. Safe from any goroutine, including the loop.
 func (rt *runtime) do(f func()) {
