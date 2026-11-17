@@ -74,6 +74,18 @@ const (
 	AlignEnd
 )
 
+// Dir is the direction a row runs, and which side start and end are on.
+// Left and Right in padding, margins, borders and insets mean start and
+// end, so a right-to-left subtree is the mirror image of its left-to-right
+// layout.
+type Dir uint8
+
+const (
+	DirInherit Dir = iota // the parent's; left to right at the root
+	LTR
+	RTL
+)
+
 type Position uint8
 
 const (
@@ -116,6 +128,10 @@ type Style struct {
 
 	Position                 Position
 	Left, Top, Right, Bottom Value // insets; Auto means unset
+
+	// Dir is this subtree's direction (CSS direction): DirInherit takes
+	// the parent's.
+	Dir Dir
 
 	// Hidden removes the node from layout (display: none).
 	Hidden bool

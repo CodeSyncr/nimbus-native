@@ -182,3 +182,53 @@ func BenchmarkScreenOneChange(b *testing.B) {
 		root.Calculate(nan, nan)
 	}
 }
+
+func TestLTRInsideRTL(t *testing.T) {
+	a := &Node{Style: Style{Width: Pt(20)}}
+	b := &Node{Style: Style{Width: Pt(30)}}
+	phone := &Node{Style: Style{Width: Pt(100), Direction: Row, Dir: LTR}, Children: []*Node{a, b}}
+	root := &Node{Style: Style{Width: Pt(200), Height: Pt(50), AlignItems: AlignStart, Dir: RTL}, Children: []*Node{phone}}
+	root.Calculate(nan, nan)
+	if phone.X != 100 || !root.RTL() || phone.RTL() {
+		t.Fatalf("phone at %v (rtl %v), want 100 and left to right", phone.X, phone.RTL())
+	}
+	if a.X != 0 || b.X != 20 {
+		t.Fatalf("inside it: %v, %v, want 0, 20", a.X, b.X)
+	}
+}
+
+func TestDirChangeRelaysOut(t *testing.T) {
+	a := &Node{Style: Style{Width: Pt(20)}}
+	row := &Node{Style: Style{Direction: Row, Height: Pt(20)}, Children: []*Node{a}}
+	root := &Node{Style: Style{Width: Pt(200), Height: Pt(50)}, Children: []*Node{row}}
+	root.Calculate(nan, nan)
+	if a.X != 0 {
+		t.Fatalf("ltr: %v", a.X)
+	}
+	// Only the root changes: the clean row below must still flip.
+	root.Style.Dir = RTL
+	root.MarkDirty()
+	root.Calculate(nan, nan)
+	if a.X != 180 {
+		t.Fatalf("rtl: %v, want 180", a.X)
+	}
+	root.Style.Dir = DirInherit
+	root.MarkDirty()
+	root.Calculate(nan, nan)
+	if a.X != 0 {
+		t.Fatalf("back to ltr: %v", a.X)
+	}
+}
+
+func TestRTLHorizontalScroll(t *testing.T) {
+	var kids []*Node
+	for range 3 {
+		kids = append(kids, &Node{Style: Style{Width: Pt(100)}})
+	}
+	sv := &Node{Style: Style{Width: Pt(150), Height: Pt(40), Direction: Row, Scroll: true, Dir: RTL}, Children: kids}
+	sv.Calculate(nan, nan)
+	// The content is 300 wide and starts at its right edge.
+	if sv.ContentW != 300 || kids[0].X != 200 || kids[2].X != 0 {
+		t.Fatalf("content %v, kids at %v %v %v", sv.ContentW, kids[0].X, kids[1].X, kids[2].X)
+	}
+}

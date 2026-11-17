@@ -30,10 +30,15 @@ type Node struct {
 	// across Calculate calls while it is offered the same space.
 	parent *Node
 	clean  bool
+	rtl    bool       // the resolved Dir
 	final  cacheEntry // the inputs of the last final layout
 	pass   uint32
 	cache  []cacheEntry
 }
+
+// RTL says whether n was last laid out right to left: its own Dir, or the
+// one it inherited.
+func (n *Node) RTL() bool { return n.rtl }
 
 // MarkDirty tells the engine n changed (style, children, or what its Measure
 // returns) so the next Calculate lays out n and its ancestors again. New
@@ -41,6 +46,29 @@ type Node struct {
 func (n *Node) MarkDirty() {
 	for ; n != nil && n.clean; n = n.parent {
 		n.clean = false
+	}
+}
+
+// direct gives n the direction it gets inside a parent laid out rtl, and
+// lays its whole subtree out again if that changed.
+func (n *Node) direct(parentRTL bool) {
+	rtl := parentRTL
+	switch n.Style.Dir {
+	case LTR:
+		rtl = false
+	case RTL:
+		rtl = true
+	}
+	if rtl != n.rtl {
+		n.rtl = rtl
+		n.dirtyTree()
+	}
+}
+
+func (n *Node) dirtyTree() {
+	n.clean = false
+	for _, c := range n.Children {
+		c.dirtyTree()
 	}
 }
 
@@ -68,6 +96,7 @@ func (n *Node) Calculate(width, height float32) {
 	passCounter++
 	p := &pass{id: passCounter}
 	s := &n.Style
+	n.direct(false)
 	wMode, hMode := Exactly, Exactly
 	w, h := s.Width.resolve(width), s.Height.resolve(height)
 	if defined(w) {
@@ -196,6 +225,11 @@ type item struct {
 
 func (p *pass) layout(n *Node, availW float32, wMode Mode, availH float32, hMode Mode, ownerW, ownerH float32, free axes, final bool) (float32, float32) {
 	s := &n.Style
+	if final {
+		for _, c := range n.Children {
+			c.direct(n.rtl)
+		}
+	}
 	padH := s.Padding.Left + s.Padding.Right + s.Border.Left + s.Border.Right
 	padV := s.Padding.Top + s.Padding.Bottom + s.Border.Top + s.Border.Bottom
 	minW, maxW := s.MinWidth.resolve(ownerW), s.MaxWidth.resolve(ownerW)
@@ -487,6 +521,7 @@ func (p *pass) layout(n *Node, availW float32, wMode Mode, availH float32, hMode
 			p.absolute(n, c, w, h, ax)
 		}
 	}
+	n.mirror(w, ax)
 	for _, c := range n.Children {
 		if c.Style.Hidden {
 			c.X, c.Y, c.W, c.H = 0, 0, 0, 0
@@ -636,12 +671,30 @@ func (p *pass) wrapped(n *Node, items []item, ax, cx axis, limit, mainSize, cros
 			p.absolute(n, c, w, h, ax)
 		}
 	}
+	n.mirror(w, ax)
 	for _, c := range n.Children {
 		if c.Style.Hidden {
 			c.X, c.Y, c.W, c.H = 0, 0, 0, 0
 		}
 	}
 	return w, h
+}
+
+// mirror flips a right-to-left node's children across its width, so start
+// is on the right. A horizontal scroll view's content flips across the
+// content's width instead, and so starts at the content's right edge.
+func (n *Node) mirror(w float32, ax axis) {
+	if !n.rtl {
+		return
+	}
+	if n.Style.Scroll && ax.row {
+		w = max32(w, n.ContentW)
+	}
+	for _, c := range n.Children {
+		if !c.Style.Hidden {
+			c.X = w - c.X - c.W
+		}
+	}
 }
 
 // offer lays c out with a main-axis and cross-axis offer and returns its

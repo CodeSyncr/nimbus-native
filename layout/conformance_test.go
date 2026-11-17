@@ -39,6 +39,52 @@ type htmlNode struct {
 	name     string
 	style    string
 	children []*htmlNode
+	rtl      bool // laid out right to left
+}
+
+// withRTL adds a right-to-left copy of every fixture, named name_rtl. The
+// engine lays out the same styles with Dir RTL; Chromium gets direction:
+// rtl with left and right swapped, since the engine's Left and Right mean
+// start and end.
+func withRTL(fixtures []*htmlNode) []*htmlNode {
+	var flip func(h *htmlNode) *htmlNode
+	flip = func(h *htmlNode) *htmlNode {
+		c := &htmlNode{name: h.name, style: h.style}
+		for _, k := range h.children {
+			c.children = append(c.children, flip(k))
+		}
+		return c
+	}
+	out := fixtures
+	for _, f := range fixtures {
+		c := flip(f)
+		c.name, c.rtl = f.name+"_rtl", true
+		out = append(out, c)
+	}
+	return out
+}
+
+// swapSides swaps left and right in a fixture's CSS.
+func swapSides(css string) string {
+	swap := map[string]string{"left": "right", "right": "left", "padding-left": "padding-right", "padding-right": "padding-left",
+		"margin-left": "margin-right", "margin-right": "margin-left"}
+	var out []string
+	for _, decl := range strings.Split(css, ";") {
+		k, v, ok := strings.Cut(decl, ":")
+		if !ok {
+			continue
+		}
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		if o, ok := swap[k]; ok {
+			k = o
+		}
+		if p := strings.Fields(v); len(p) == 4 && (k == "padding" || k == "margin" || k == "border-width") {
+			p[1], p[3] = p[3], p[1]
+			v = strings.Join(p, " ")
+		}
+		out = append(out, k+":"+v)
+	}
+	return strings.Join(out, ";")
 }
 
 var tagRE = regexp.MustCompile(`<div((?:\s+[a-z-]+="[^"]*")*)\s*>|</div>`)
@@ -202,7 +248,7 @@ func num(t *testing.T, s string) float32 {
 type rect [4]float64 // x, y, w, h relative to the fixture root
 
 func TestChromeConformance(t *testing.T) {
-	fixtures := parseFixtures(t)
+	fixtures := withRTL(parseFixtures(t))
 	if *chrome != "" {
 		regenerate(t, fixtures)
 	}
@@ -218,6 +264,9 @@ func TestChromeConformance(t *testing.T) {
 	pass := 0
 	for _, f := range fixtures {
 		root, nodes := toLayout(t, f)
+		if f.rtl {
+			root.Style.Dir = RTL
+		}
 		root.Calculate(float32(math.NaN()), float32(math.NaN()))
 		got := absolute(root, nodes)
 		exp, ok := want[f.name]
@@ -274,17 +323,25 @@ func round(v float64) float64 { return math.Round(v*100) / 100 }
 func regenerate(t *testing.T, fixtures []*htmlNode) {
 	var page strings.Builder
 	page.WriteString("<!doctype html><html><head><style>" + harnessCSS + "</style></head><body>\n")
-	var write func(h *htmlNode)
-	write = func(h *htmlNode) {
-		fmt.Fprintf(&page, `<div style="%s">`, h.style)
+	var write func(h *htmlNode, rtl bool)
+	write = func(h *htmlNode, rtl bool) {
+		style := h.style
+		if rtl {
+			style = swapSides(style)
+		}
+		fmt.Fprintf(&page, `<div style="%s">`, style)
 		for _, c := range h.children {
-			write(c)
+			write(c, rtl)
 		}
 		page.WriteString("</div>")
 	}
 	for _, f := range fixtures {
-		fmt.Fprintf(&page, `<section data-name="%s">`, f.name)
-		write(f)
+		dir := "ltr"
+		if f.rtl {
+			dir = "rtl"
+		}
+		fmt.Fprintf(&page, `<section data-name="%s" dir="%s">`, f.name, dir)
+		write(f, f.rtl)
 		page.WriteString("</section>\n")
 	}
 	page.WriteString(`<pre id="out"></pre><script>
