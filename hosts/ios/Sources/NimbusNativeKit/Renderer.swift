@@ -360,6 +360,7 @@ public final class Renderer {
             v = input
         case .slider:
             let sl = UISlider()
+            sl.semanticContentAttribute = semantic(chrome)
             sl.addAction(UIAction { [weak self, weak sl] _ in
                 guard let sl else { return }
                 self?.send(.slid(Render.Slid(tag: o.tag, value: sl.value)))
@@ -544,6 +545,7 @@ public final class Renderer {
         for v in views.values {
             (v as? NNStackView)?.style(c)
             (v as? NNTabsView)?.style(c)
+            (v as? UISlider)?.semanticContentAttribute = semantic(c) // fills from the right, right to left
         }
         let backgrounds: [UIViewController] = Array(screens.values) + Array(tabControllers.values) + Array(modals.values)
         for vc in backgrounds where vc.isViewLoaded { vc.view.backgroundColor = color(c.background) }
