@@ -184,7 +184,7 @@ func (rt *runtime) receive(b []byte) {
 		switch m := m.(type) {
 		case *render.Viewport:
 			rt.viewport = ViewportInfo{W: m.W, H: m.H, Scale: m.Scale, SafeTop: m.SafeTop, SafeBottom: m.SafeBottom,
-				SafeLeft: m.SafeLeft, SafeRight: m.SafeRight, Platform: m.Platform, Dark: m.Dark, Keyboard: m.Keyboard}
+				SafeLeft: m.SafeLeft, SafeRight: m.SafeRight, Platform: m.Platform, Dark: m.Dark, Keyboard: m.Keyboard, RTL: m.RTL}
 			rt.haveViewport, rt.dirty, rt.forceAll = true, true, true
 		case *render.Press:
 			if in := rt.byTag[m.Tag]; in != nil {
@@ -669,9 +669,14 @@ func (rt *runtime) props(in *instance, first bool) {
 		rt.scroll(in, 0, 0) // the host sizes the content itself
 	}
 
+	rtl := rt.rtlOf(in)
+	corners := s.Corners
+	if rtl {
+		corners = mirrorCorners(corners)
+	}
 	box := render.Box{Tag: in.tag, Background: uint32(s.Background), Radius: s.Radius, BorderWidth: s.BorderWidth,
 		BorderColor: uint32(s.BorderColor), Opacity: s.opacity(), Clip: s.Clip, Label: el.label, TestID: el.testID, Href: el.href, Copy: el.copies,
-		Transition: uint32(max(s.Transition, 0)), LongPress: el.onLongPress != nil, Blur: s.Blur, Corners: uint8(s.Corners), Hidden: s.Hidden, Rotate: s.Rotate, Pan: el.panAxis, Pinch: el.onPinch != nil, Back: el.takesBack}
+		Transition: uint32(max(s.Transition, 0)), LongPress: el.onLongPress != nil, Blur: s.Blur, Corners: uint8(corners), Hidden: s.Hidden, Rotate: s.Rotate, Pan: el.panAxis, Pinch: el.onPinch != nil, Back: el.takesBack}
 	if s.Scale != 0 && s.Scale != 1 {
 		box.Scale = s.Scale
 	}
@@ -702,6 +707,10 @@ func (rt *runtime) props(in *instance, first bool) {
 	case render.KindText:
 		t := render.Text{Tag: in.tag, Text: el.text, Font: font, Color: uint32(textColor), Align: textAlign(s.TextAlign), Lines: s.Lines, MinScale: s.MinScale,
 			PadLeft: s.Padding.Left, PadTop: s.Padding.Top, PadRight: s.Padding.Right, PadBottom: s.Padding.Bottom}
+		if rtl { // start and end are on the other sides
+			t.Align = 2 - t.Align
+			t.PadLeft, t.PadRight = t.PadRight, t.PadLeft
+		}
 		for _, sp := range el.spans {
 			t.Spans = append(t.Spans, spanOf(sp, font, textColor))
 		}
@@ -722,7 +731,7 @@ func (rt *runtime) props(in *instance, first bool) {
 	case render.KindInput:
 		inp := render.Input{Tag: in.tag, Value: el.text, Placeholder: el.placeholder, Font: font,
 			Color: uint32(textColor), Secure: el.secure, Keyboard: el.keyboard, Multiline: el.multiline,
-			Submit: el.onSubmit != nil, AutoFocus: el.autoFocus}
+			Submit: el.onSubmit != nil, AutoFocus: el.autoFocus, RTL: rtl}
 		if first || inp != in.sent.input {
 			if inp.Font != in.sent.input.Font || inp.Multiline != in.sent.input.Multiline {
 				in.measured = nil

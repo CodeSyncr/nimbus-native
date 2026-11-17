@@ -84,9 +84,9 @@ func (rt *runtime) reconcileModals() {
 				h -= rt.viewport.SafeTop + 10
 			}
 		}
-		style := Style{Width: Pt(w), Height: Pt(h)}
+		style := Style{Width: Pt(w), Height: Pt(h), Dir: rt.rootDir()}
 		if rt.hostLayout != nil {
-			style = Style{Grow: 1} // the host sizes its sheet
+			style = Style{Grow: 1, Dir: rt.rootDir()} // the host sizes its sheet
 		}
 		el := &Element{kind: render.KindModal, key: m.key, style: style,
 			children: []*Element{Stack(m.title, m.comp, Flex(1))}}

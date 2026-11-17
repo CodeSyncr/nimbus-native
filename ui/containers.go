@@ -136,6 +136,7 @@ func (r Carousel) Render(c *Ctx) Component {
 	}
 	at, setAt := State(c, 0)
 	drag, setDrag := State(c, float32(0))
+	rtl := UseRTL(c)
 	move := 300
 	if drag != 0 {
 		move = 0
@@ -146,6 +147,9 @@ func (r Carousel) Render(c *Ctx) Component {
 	}
 	strip := View(Style{Absolute: true, Top: Pt(0), Left: Pt(-float32(at)*w + drag), Direction: Row, Transition: move}, pages...)
 	frame := View(Style{Width: Pt(w), Height: Pt(r.Height), Clip: true}, strip).OnPanX(func(p Pan) {
+		if rtl { // the pages run from the right, so the drag is toward the start
+			p.X, p.VX = -p.X, -p.VX
+		}
 		switch p.Phase {
 		case Changed:
 			setDrag(p.X)
@@ -185,8 +189,9 @@ type SwipeAction struct {
 	OnPress func() // Called on a tap
 }
 
-// SwipeRow reveals actions when its content is swiped to the left. It works
-// inside a list: an up or down drag still scrolls.
+// SwipeRow reveals actions when its content is swiped to the left (to the
+// right, right to left). It works inside a list: an up or down drag still
+// scrolls.
 type SwipeRow struct {
 	Content Component     // The row
 	Actions []SwipeAction // What it reveals: Label, Icon, Tone, OnPress
@@ -199,6 +204,7 @@ func (r SwipeRow) Render(c *Ctx) Component {
 	opened, setOpened := State(c, false)
 	drag, setDrag := State(c, float32(0))
 	dragging, setDragging := State(c, false)
+	rtl := UseRTL(c)
 	left := drag
 	if opened {
 		left = -full + drag
@@ -225,6 +231,9 @@ func (r SwipeRow) Render(c *Ctx) Component {
 	return View(Style{Clip: true},
 		View(Style{Absolute: true, Right: Pt(0), Top: Pt(0), Bottom: Pt(0), Direction: Row}, buttons...),
 		View(Style{Left: Pt(left), Background: th.Background, Transition: move}, r.Content).OnPanX(func(p Pan) {
+			if rtl { // the actions are on the left, so the drag is toward the start
+				p.X, p.VX = -p.X, -p.VX
+			}
 			switch p.Phase {
 			case Began:
 				setDragging(true)

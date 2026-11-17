@@ -43,8 +43,12 @@ func (a safeArea) Render(c *Ctx) Component {
 	}
 	s.Padding.Top += top
 	s.Padding.Bottom += bottom
-	s.Padding.Left += vp.SafeLeft
-	s.Padding.Right += vp.SafeRight
+	left, right := vp.SafeLeft, vp.SafeRight
+	if c.rt.rtlOf(c.inst) { // the insets are physical; Padding.Left is the start
+		left, right = right, left
+	}
+	s.Padding.Left += left
+	s.Padding.Right += right
 	return View(s, a.children...)
 }
 

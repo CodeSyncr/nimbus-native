@@ -3,7 +3,7 @@
 
 public enum Render {
     /// Identifies this schema's wire layout; must match the Go side.
-    public static let schemaHash: UInt64 = 0x454dac12204004c4
+    public static let schemaHash: UInt64 = 0xcbbd9f6f0587b517
 
     /// Kind is the native view a tag stands for.
     public struct Kind: RawRepresentable, Equatable, Hashable {
@@ -535,8 +535,9 @@ public enum Render {
         public var multiline: Bool
         public var submit: Bool
         public var autoFocus: Bool
+        public var rtl: Bool
 
-        public init(tag: UInt32 = 0, value: String = "", placeholder: String = "", font: Font = Font(), color: UInt32 = 0, secure: Bool = false, keyboard: Keyboard = Keyboard(rawValue: 0), multiline: Bool = false, submit: Bool = false, autoFocus: Bool = false) {
+        public init(tag: UInt32 = 0, value: String = "", placeholder: String = "", font: Font = Font(), color: UInt32 = 0, secure: Bool = false, keyboard: Keyboard = Keyboard(rawValue: 0), multiline: Bool = false, submit: Bool = false, autoFocus: Bool = false, rtl: Bool = false) {
             self.tag = tag
             self.value = value
             self.placeholder = placeholder
@@ -547,6 +548,7 @@ public enum Render {
             self.multiline = multiline
             self.submit = submit
             self.autoFocus = autoFocus
+            self.rtl = rtl
         }
 
         public func write(to w: inout WireWriter) {
@@ -560,6 +562,7 @@ public enum Render {
             w.bool(self.multiline)
             w.bool(self.submit)
             w.bool(self.autoFocus)
+            w.bool(self.rtl)
         }
 
         public static func read(from r: inout WireReader) throws -> Input {
@@ -574,6 +577,7 @@ public enum Render {
             m.multiline = try r.bool()
             m.submit = try r.bool()
             m.autoFocus = try r.bool()
+            m.rtl = try r.bool()
             return m
         }
     }
@@ -664,8 +668,9 @@ public enum Render {
         public var bar: UInt32
         public var barText: UInt32
         public var border: UInt32
+        public var rtl: Bool
 
-        public init(dark: Bool = false, background: UInt32 = 0, text: UInt32 = 0, textMuted: UInt32 = 0, accent: UInt32 = 0, bar: UInt32 = 0, barText: UInt32 = 0, border: UInt32 = 0) {
+        public init(dark: Bool = false, background: UInt32 = 0, text: UInt32 = 0, textMuted: UInt32 = 0, accent: UInt32 = 0, bar: UInt32 = 0, barText: UInt32 = 0, border: UInt32 = 0, rtl: Bool = false) {
             self.dark = dark
             self.background = background
             self.text = text
@@ -674,6 +679,7 @@ public enum Render {
             self.bar = bar
             self.barText = barText
             self.border = border
+            self.rtl = rtl
         }
 
         public func write(to w: inout WireWriter) {
@@ -685,6 +691,7 @@ public enum Render {
             w.uint(UInt64(self.bar))
             w.uint(UInt64(self.barText))
             w.uint(UInt64(self.border))
+            w.bool(self.rtl)
         }
 
         public static func read(from r: inout WireReader) throws -> Chrome {
@@ -697,6 +704,7 @@ public enum Render {
             m.bar = UInt32(try r.uint(max: 4294967295))
             m.barText = UInt32(try r.uint(max: 4294967295))
             m.border = UInt32(try r.uint(max: 4294967295))
+            m.rtl = try r.bool()
             return m
         }
     }
@@ -1013,8 +1021,9 @@ public enum Render {
         public var platform: String
         public var dark: Bool
         public var keyboard: Float
+        public var rtl: Bool
 
-        public init(w: Float = 0, h: Float = 0, scale: Float = 0, safeTop: Float = 0, safeBottom: Float = 0, safeLeft: Float = 0, safeRight: Float = 0, platform: String = "", dark: Bool = false, keyboard: Float = 0) {
+        public init(w: Float = 0, h: Float = 0, scale: Float = 0, safeTop: Float = 0, safeBottom: Float = 0, safeLeft: Float = 0, safeRight: Float = 0, platform: String = "", dark: Bool = false, keyboard: Float = 0, rtl: Bool = false) {
             self.w = w
             self.h = h
             self.scale = scale
@@ -1025,6 +1034,7 @@ public enum Render {
             self.platform = platform
             self.dark = dark
             self.keyboard = keyboard
+            self.rtl = rtl
         }
 
         public func write(to w: inout WireWriter) {
@@ -1038,6 +1048,7 @@ public enum Render {
             w.string(self.platform)
             w.bool(self.dark)
             w.float32(self.keyboard)
+            w.bool(self.rtl)
         }
 
         public static func read(from r: inout WireReader) throws -> Viewport {
@@ -1052,6 +1063,7 @@ public enum Render {
             m.platform = try r.string()
             m.dark = try r.bool()
             m.keyboard = try r.float32()
+            m.rtl = try r.bool()
             return m
         }
     }

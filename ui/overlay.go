@@ -43,7 +43,7 @@ func (o overlayRoot) Render(c *Ctx) Component {
 		back.takesBack = true
 		kids = append(kids, back.Key("back"))
 	}
-	return View(Style{Grow: 1}, kids...)
+	return View(Style{Grow: 1, Dir: c.rt.rootDir()}, kids...)
 }
 
 func removeOverlay(c *Ctx, id int64) {

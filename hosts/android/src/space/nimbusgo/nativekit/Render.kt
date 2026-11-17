@@ -5,7 +5,7 @@ package space.nimbusgo.nativekit
 
 object Render {
     /** Identifies this schema's wire layout; must match the Go side. */
-    val SCHEMA_HASH: Long = 0x454dac12204004c4uL.toLong()
+    val SCHEMA_HASH: Long = 0xcbbd9f6f0587b517uL.toLong()
 
     /** Kind is the native view a tag stands for. */
     object Kind {
@@ -442,6 +442,7 @@ object Render {
         var multiline: Boolean = false,
         var submit: Boolean = false,
         var autoFocus: Boolean = false,
+        var rtl: Boolean = false,
     ) : Op {
         fun write(w: WireWriter) {
             w.uint(this.tag)
@@ -454,6 +455,7 @@ object Render {
             w.bool(this.multiline)
             w.bool(this.submit)
             w.bool(this.autoFocus)
+            w.bool(this.rtl)
         }
 
         companion object {
@@ -469,6 +471,7 @@ object Render {
                 m.multiline = r0.bool()
                 m.submit = r0.bool()
                 m.autoFocus = r0.bool()
+                m.rtl = r0.bool()
                 return m
             }
         }
@@ -547,6 +550,7 @@ object Render {
         var bar: Long = 0L,
         var barText: Long = 0L,
         var border: Long = 0L,
+        var rtl: Boolean = false,
     ) : Op {
         fun write(w: WireWriter) {
             w.bool(this.dark)
@@ -557,6 +561,7 @@ object Render {
             w.uint(this.bar)
             w.uint(this.barText)
             w.uint(this.border)
+            w.bool(this.rtl)
         }
 
         companion object {
@@ -570,6 +575,7 @@ object Render {
                 m.bar = r0.uintMax(4294967295L)
                 m.barText = r0.uintMax(4294967295L)
                 m.border = r0.uintMax(4294967295L)
+                m.rtl = r0.bool()
                 return m
             }
         }
@@ -795,6 +801,7 @@ object Render {
         var platform: String = "",
         var dark: Boolean = false,
         var keyboard: Float = 0f,
+        var rtl: Boolean = false,
     ) : Message {
         fun write(w: WireWriter) {
             w.f32(this.w)
@@ -807,6 +814,7 @@ object Render {
             w.string(this.platform)
             w.bool(this.dark)
             w.f32(this.keyboard)
+            w.bool(this.rtl)
         }
 
         companion object {
@@ -822,6 +830,7 @@ object Render {
                 m.platform = r0.string()
                 m.dark = r0.bool()
                 m.keyboard = r0.f32()
+                m.rtl = r0.bool()
                 return m
             }
         }

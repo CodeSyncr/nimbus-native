@@ -10,7 +10,7 @@ import (
 
 // SchemaHash identifies this schema's wire layout. Hosts pass it (combined
 // with any other schemas) to nn_start, which refuses a mismatch.
-const SchemaHash uint64 = 0x454dac12204004c4
+const SchemaHash uint64 = 0xcbbd9f6f0587b517
 
 func init() { wire.Register("render", SchemaHash) }
 
@@ -320,6 +320,7 @@ func (m *Input) AppendWire(b []byte) []byte {
 	b = wire.AppendBool(b, m.Multiline)
 	b = wire.AppendBool(b, m.Submit)
 	b = wire.AppendBool(b, m.AutoFocus)
+	b = wire.AppendBool(b, m.RTL)
 	return b
 }
 
@@ -335,6 +336,7 @@ func (m *Input) ReadWire(r *wire.Reader) {
 	m.Multiline = r.Bool()
 	m.Submit = r.Bool()
 	m.AutoFocus = r.Bool()
+	m.RTL = r.Bool()
 }
 
 // AppendWire appends m's wire encoding to b.
@@ -388,6 +390,7 @@ func (m *Chrome) AppendWire(b []byte) []byte {
 	b = wire.AppendUint(b, uint64(m.Bar))
 	b = wire.AppendUint(b, uint64(m.BarText))
 	b = wire.AppendUint(b, uint64(m.Border))
+	b = wire.AppendBool(b, m.RTL)
 	return b
 }
 
@@ -401,6 +404,7 @@ func (m *Chrome) ReadWire(r *wire.Reader) {
 	m.Bar = uint32(r.UintMax(1<<32 - 1))
 	m.BarText = uint32(r.UintMax(1<<32 - 1))
 	m.Border = uint32(r.UintMax(1<<32 - 1))
+	m.RTL = r.Bool()
 }
 
 // AppendWire appends m's wire encoding to b.
@@ -584,6 +588,7 @@ func (m *Viewport) AppendWire(b []byte) []byte {
 	b = wire.AppendString(b, m.Platform)
 	b = wire.AppendBool(b, m.Dark)
 	b = wire.AppendFloat32(b, m.Keyboard)
+	b = wire.AppendBool(b, m.RTL)
 	return b
 }
 
@@ -599,6 +604,7 @@ func (m *Viewport) ReadWire(r *wire.Reader) {
 	m.Platform = r.String()
 	m.Dark = r.Bool()
 	m.Keyboard = r.Float32()
+	m.RTL = r.Bool()
 }
 
 // AppendWire appends m's wire encoding to b.

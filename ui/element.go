@@ -308,7 +308,9 @@ const (
 )
 
 // OnPan reports drags in any direction on this view. Inside a Scroll, use
-// OnPanX or OnPanY so that scrolling still works the other way.
+// OnPanX or OnPanY so that scrolling still works the other way. X is
+// positive to the right even right to left, where a Left style counts from
+// the right: negate it there (UseRTL) to follow the finger.
 //
 //	ui.View(ui.Style{Left: ui.Pt(x)}, card).OnPanX(func(p ui.Pan) {
 //		setX(start + p.X)
@@ -342,7 +344,8 @@ func (e *Element) OnPanY(f func(Pan)) *Element {
 //nimbus:param f called as they pinch
 func (e *Element) OnPinch(f func(Pinch)) *Element { e.onPinch = f; return e }
 
-// OnSwipe reports a quick flick or a long drag that ends in one direction.
+// OnSwipe reports a quick flick or a long drag that ends in one direction:
+// SwipeLeft is to the left, right to left too.
 //
 //nimbus:param f called with the direction of a flick
 func (e *Element) OnSwipe(f func(Swipe)) *Element {

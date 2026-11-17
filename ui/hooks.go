@@ -128,6 +128,7 @@ type ViewportInfo struct {
 	Platform                                 string // "ios" | "android"
 	Dark                                     bool
 	Keyboard                                 float32 // how far the keyboard covers the root's bottom
+	RTL                                      bool    // the phone's language reads right to left
 }
 
 func depsEqual(a, b []any) bool {

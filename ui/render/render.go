@@ -277,6 +277,8 @@ type Input struct {
 	Submit bool
 	// AutoFocus focuses the input when it appears, keyboard up.
 	AutoFocus bool
+	// RTL: the input starts on the right, and text is right to left.
+	RTL bool
 }
 
 // Screen sets a stack screen's title. Tag is the screen's root view, a
@@ -319,6 +321,9 @@ type Chrome struct {
 	Bar        uint32 // navigation and tab bar backgrounds
 	BarText    uint32 // titles on bars
 	Border     uint32 // bar separators
+	// RTL lays the app out right to left: bars, back buttons and gestures,
+	// screen transitions and tab order mirror. Go mirrors its own layout.
+	RTL bool
 }
 
 // Present shows a KindModal view over the app, with the platform's
@@ -499,6 +504,8 @@ type Viewport struct {
 	// Keyboard is how far the on-screen keyboard covers the root view from
 	// its bottom edge; 0 when hidden or when the window already shrank.
 	Keyboard float32
+	// RTL: the phone's language reads right to left.
+	RTL bool
 }
 
 // Press reports a tap on a pressable.

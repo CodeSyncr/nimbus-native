@@ -72,7 +72,7 @@ func (rt *runtime) theme() Theme {
 func (rt *runtime) chrome() {
 	t := rt.theme()
 	c := render.Chrome{Dark: t.Dark, Background: uint32(t.Background), Text: uint32(t.Text), TextMuted: uint32(t.TextMuted),
-		Accent: uint32(t.Primary), Bar: uint32(t.Bar), BarText: uint32(t.BarText), Border: uint32(t.Border)}
+		Accent: uint32(t.Primary), Bar: uint32(t.Bar), BarText: uint32(t.BarText), Border: uint32(t.Border), RTL: rt.rtl()}
 	if c != rt.sentChrome {
 		rt.sentChrome = c
 		rt.op(&c)

@@ -16,6 +16,7 @@ type (
 	Direction = layout.Direction
 	Justify   = layout.Justify
 	Align     = layout.Align
+	Dir       = layout.Dir
 )
 
 const (
@@ -33,6 +34,12 @@ const (
 	AlignStart   = layout.AlignStart
 	AlignCenter  = layout.AlignCenter
 	AlignEnd     = layout.AlignEnd
+
+	// On a Style, DirAuto takes the parent's direction; in SetDirection,
+	// the phone's language decides.
+	DirAuto = layout.DirInherit
+	LTR     = layout.LTR
+	RTL     = layout.RTL
 )
 
 // Pt is a length in points (dp on Android).
@@ -75,7 +82,13 @@ func Hex(s string) Color {
 // auto-sized column that stretches its children.
 type Style struct {
 	// Layout
-	Direction  Direction
+	Direction Direction
+	// Dir is this view's and its children's reading direction; DirAuto
+	// takes the parent's. Right to left, rows run from the right, and
+	// Left and Right (padding, margins, insets, corners, text alignment)
+	// mean the start and end sides. Set LTR on a phone number or a media
+	// player inside a right-to-left screen.
+	Dir        Dir
 	Justify    Justify
 	AlignItems Align
 	AlignSelf  Align
@@ -226,6 +239,9 @@ func (s Style) With(o Style) Style {
 	if o.Direction != 0 {
 		s.Direction = o.Direction
 	}
+	if o.Dir != 0 {
+		s.Dir = o.Dir
+	}
 	if o.Justify != 0 {
 		s.Justify = o.Justify
 	}
@@ -291,7 +307,7 @@ func (s *Style) layout() layout.Style {
 		Width: s.Width, Height: s.Height, MinWidth: s.MinWidth, MinHeight: s.MinHeight,
 		MaxWidth: s.MaxWidth, MaxHeight: s.MaxHeight,
 		Padding: s.Padding, Margin: s.Margin, Gap: s.Gap, Wrap: s.Wrap, LineGap: s.LineGap,
-		Left: s.Left, Top: s.Top, Right: s.Right, Bottom: s.Bottom, Hidden: s.Hidden,
+		Left: s.Left, Top: s.Top, Right: s.Right, Bottom: s.Bottom, Hidden: s.Hidden, Dir: s.Dir,
 	}
 	if s.BorderWidth > 0 {
 		ls.Border = All(s.BorderWidth)

@@ -10,7 +10,8 @@ import (
 //
 //	ui.Icon("search", 22, th.TextMuted)
 //
-// IconNames lists them. An unknown name draws nothing. For an icon of your
+// IconNames lists them. Right to left, the arrows and chevrons that point
+// left or right, and send, are mirrored. An unknown name draws nothing. For an icon of your
 // own, draw it with Canvas.
 //
 //nimbus:param name one of the 59 names; see IconNames
@@ -32,9 +33,19 @@ func (i iconView) Render(c *Ctx) Component {
 		color = UseTheme(c).Text
 	}
 	path := iconPaths[i.name]
-	return Canvas(24, 24, func(p *Painter) { paintIcon(p, path, color) },
-		Style{Width: Pt(i.size), Height: Pt(i.size)})
+	flip := mirrored[i.name] && c.rt.rtlOf(c.inst)
+	return Canvas(24, 24, func(p *Painter) {
+		if flip {
+			p.Translate(24, 0)
+			p.Scale(-1, 1)
+		}
+		paintIcon(p, path, color)
+	}, Style{Width: Pt(i.size), Height: Pt(i.size)})
 }
+
+// mirrored are the icons that point along the reading direction, flipped
+// right to left: a back arrow points right there.
+var mirrored = map[string]bool{"chevron-left": true, "chevron-right": true, "arrow-left": true, "arrow-right": true, "send": true}
 
 // iconPaths are the icons on a 24×24 grid, as paths: M move, L line, Q and C
 // curves, Z close, O a circle (x y r), R a rounded rectangle (x y w h r).
