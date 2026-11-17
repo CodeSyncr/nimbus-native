@@ -37,6 +37,7 @@ func main() { ui.Main() }
 // screens are the components, by the name their guide page has.
 var screens = map[string]func() ui.Component{
 	"button":       func() ui.Component { return buttons{} },
+	"rtl":          func() ui.Component { return rtl{} },
 	"icon-button":  func() ui.Component { return iconButtons{} },
 	"floating":     func() ui.Component { return floating{} },
 	"icon":         func() ui.Component { return icons{} },
@@ -586,4 +587,53 @@ func (images) Render(c *ui.Ctx) ui.Component {
 	return page(c, "Our farms", "Where the beans are grown.",
 		ui.Image(url, ui.Style{Height: ui.Pt(200), Radius: 18}),
 		ui.Text("Manarola, on the Ligurian coast", ui.Style{FontSize: 15}))
+}
+
+// rtl is the cafe in Arabic, laid out right to left: the guide's
+// right-to-left page shows it.
+type rtl struct{}
+
+func (rtl) Render(c *ui.Ctx) ui.Component {
+	ui.Effect(c, func(context.Context) func() {
+		ui.SetDirection(ui.RTL)
+		return func() { ui.SetDirection(ui.LTR) }
+	}, ui.Once)
+	return ui.Stack("مقهى مونسون", rtlMenu{}, ui.Style{Grow: 1})
+}
+
+type rtlMenu struct{}
+
+func (rtlMenu) Render(c *ui.Ctx) ui.Component {
+	th := ui.UseTheme(c)
+	nav := ui.Navigation(c)
+	query, setQuery := ui.State(c, "")
+	open := func(name string) func() {
+		return func() {
+			nav.Push(name, ui.View(ui.Style{Grow: 1, Padding: ui.All(20), Background: th.Background},
+				ui.Text(name, ui.Style{FontSize: 24, FontWeight: 700, Color: th.Text})))
+		}
+	}
+	ui.Effect(c, func(context.Context) func() {
+		if os.Getenv("SHOWCASE_PUSH") != "" { // a picture of the pushed screen and its back button
+			go func() {
+				time.Sleep(600 * time.Millisecond)
+				open("فلات وايت")()
+			}()
+		}
+		return nil
+	}, ui.Once)
+	return ui.Scroll(ui.Style{Grow: 1, Background: th.Background},
+		ui.View(ui.Style{Padding: ui.Edges{Left: 20, Right: 20, Top: 12, Bottom: 24}, Gap: 14},
+			ui.Text("صباح الخير", ui.Style{FontSize: 31, FontWeight: 700, Color: th.Text}),
+			ui.Text("اطلب قهوتك قبل أن تصل.", ui.Style{FontSize: 15, Color: th.TextMuted}),
+			ui.SearchBar{Value: query, Placeholder: "ابحث في القائمة", OnChange: setQuery},
+			row(8, ui.Chip{Label: "قهوة", Selected: true}, ui.Chip{Label: "شاي"}, ui.Chip{Label: "حلويات"}),
+			ui.ListRow{Title: "فلات وايت", Subtitle: "حليب الشوفان متوفر", Icon: "heart", OnPress: open("فلات وايت")},
+			ui.ListRow{Title: "كابتشينو", Subtitle: "مع القرفة", Icon: "star", OnPress: open("كابتشينو")},
+			ui.SwipeRow{Content: ui.ListRow{Title: "طلبك السابق", Subtitle: "اسحب للحذف", Icon: "clock"},
+				Actions: []ui.SwipeAction{{Label: "حذف", Icon: "trash", Tone: ui.Bad}}},
+			ui.View(ui.Style{Direction: ui.Row, AlignItems: ui.AlignCenter, Gap: 10},
+				ui.Text("الهاتف", ui.Style{Color: th.TextMuted}),
+				ui.Text("+971 4 555 0142", ui.Style{Dir: ui.LTR, FontWeight: 600, Color: th.Text})),
+			ui.Button{Label: "أرسل الطلب", Icon: "send", Full: true}))
 }
