@@ -336,8 +336,13 @@
     location.reload(); // the session ended: start a fresh one
   }
   const dark = matchMedia("(prefers-color-scheme: dark)");
+  // The visitor's first language reads right to left.
+  function rtlLanguage() {
+    const lang = (navigator.languages?.[0] || navigator.language || "").toLowerCase().split(/[-_]/)[0];
+    return ["ar", "fa", "he", "iw", "ur", "ps", "sd", "ug", "yi", "dv", "ckb"].includes(lang);
+  }
   function viewport() {
-    send({ t: "viewport", w: innerWidth, h: innerHeight, scale: devicePixelRatio || 1, dark: dark.matches });
+    send({ t: "viewport", w: innerWidth, h: innerHeight, scale: devicePixelRatio || 1, dark: dark.matches, rtl: rtlLanguage() });
   }
 
   // ---- applying updates ----
@@ -441,6 +446,7 @@
         const s = document.documentElement.style;
         for (const k of ["bg", "fg", "muted", "ac", "bar", "barfg", "border"]) s.setProperty("--" + k, i.th[k]);
         document.documentElement.style.colorScheme = i.th.dark ? "dark" : "light";
+        document.documentElement.dir = i.th.rtl ? "rtl" : "ltr";
       }
     }
     chrome();
@@ -468,7 +474,7 @@
       title.textContent = top?.dataset.title || "";
       const sheet = st.closest(".ov > .md");
       bar.replaceChildren(
-        screens.length > 1 ? button("‹ Back", () => send({ t: "popped", tag: tagOf(st), depth: screens.length - 1 }))
+        screens.length > 1 ? button(document.documentElement.dir === "rtl" ? "› Back" : "‹ Back", () => send({ t: "popped", tag: tagOf(st), depth: screens.length - 1 }))
           : document.createElement("span"),
         title,
         sheet ? button("Close", () => send({ t: "dismissed", tag: tagOf(sheet) })) : document.createElement("span"));

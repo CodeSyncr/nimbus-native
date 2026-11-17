@@ -166,7 +166,8 @@ func (t *translator) op(op render.Op) []instr {
 			instr{"s": []any{o.Tag, "x", fontCSS(o.Font, o.Color)}},
 			instr{"a": []any{o.Tag, "data-submit", boolAttr(o.Submit)}},
 			instr{"a": []any{o.Tag, "enterkeyhint", nullable(map[bool]string{true: "send"}[o.Submit])}},
-			instr{"a": []any{o.Tag, "data-af", boolAttr(o.AutoFocus)}})
+			instr{"a": []any{o.Tag, "data-af", boolAttr(o.AutoFocus)}},
+			instr{"a": []any{o.Tag, "dir", nullable(map[bool]string{true: "rtl"}[o.RTL])}})
 		return out
 	case *render.Scroll:
 		x := "overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;"
@@ -200,7 +201,7 @@ func (t *translator) op(op render.Op) []instr {
 	case *render.Chrome:
 		return []instr{{"th": map[string]any{
 			"bg": cssColor(o.Background), "fg": cssColor(o.Text), "muted": cssColor(o.TextMuted), "ac": cssColor(o.Accent),
-			"bar": cssColor(o.Bar), "barfg": cssColor(o.BarText), "border": cssColor(o.Border), "dark": o.Dark,
+			"bar": cssColor(o.Bar), "barfg": cssColor(o.BarText), "border": cssColor(o.Border), "dark": o.Dark, "rtl": o.RTL,
 		}}}
 	}
 	return nil // Frame and the rest: the browser lays out
@@ -278,6 +279,12 @@ func layoutCSS(kind render.Kind, s layout.Style) string {
 	default:
 		b.WriteString("display:flex;")
 	}
+	switch s.Dir {
+	case layout.LTR:
+		b.WriteString("direction:ltr;")
+	case layout.RTL:
+		b.WriteString("direction:rtl;")
+	}
 	dir := "column"
 	if s.Direction == layout.Row {
 		dir = "row"
@@ -304,14 +311,16 @@ func layoutCSS(kind render.Kind, s layout.Style) string {
 			b.WriteString(p.name + ":" + length(p.v) + ";")
 		}
 	}
-	edges := func(name string, e layout.Edges) {
+	// Left and Right are the start and end sides, as in the Go engine.
+	edges := func(name, suffix string, e layout.Edges) {
 		if e != (layout.Edges{}) {
-			fmt.Fprintf(&b, "%s:%spx %spx %spx %spx;", name, num(e.Top), num(e.Right), num(e.Bottom), num(e.Left))
+			fmt.Fprintf(&b, "%s-block%s:%spx %spx;%s-inline%s:%spx %spx;", name, suffix, num(e.Top), num(e.Bottom),
+				name, suffix, num(e.Left), num(e.Right))
 		}
 	}
-	edges("padding", s.Padding)
-	edges("margin", s.Margin)
-	edges("border-width", s.Border)
+	edges("padding", "", s.Padding)
+	edges("margin", "", s.Margin)
+	edges("border", "-width", s.Border)
 	if s.Wrap {
 		b.WriteString("flex-wrap:wrap;align-content:flex-start;")
 	}
@@ -331,7 +340,7 @@ func layoutCSS(kind render.Kind, s layout.Style) string {
 		for _, p := range []struct {
 			name string
 			v    layout.Value
-		}{{"left", s.Left}, {"top", s.Top}, {"right", s.Right}, {"bottom", s.Bottom}} {
+		}{{"inset-inline-start", s.Left}, {"top", s.Top}, {"inset-inline-end", s.Right}, {"bottom", s.Bottom}} {
 			if p.v.U != layout.Auto {
 				b.WriteString(p.name + ":" + length(p.v) + ";")
 			}

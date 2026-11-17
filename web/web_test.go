@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CodeSyncr/nimbus-native/layout"
 	"github.com/CodeSyncr/nimbus-native/plugin"
 	"github.com/CodeSyncr/nimbus-native/router"
 	"github.com/CodeSyncr/nimbus-native/ui"
@@ -344,5 +345,20 @@ func TestServiceWorker(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 200 || res.Header.Get("Service-Worker-Allowed") != "/" || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/javascript") {
 		t.Fatalf("%d %v", res.StatusCode, res.Header)
+	}
+}
+
+// Left and Right are start and end, as in the Go engine, so a
+// right-to-left subtree mirrors in the browser too.
+func TestLayoutCSSIsLogical(t *testing.T) {
+	css := layoutCSS(render.KindView, layout.Style{Dir: layout.RTL, Padding: layout.Edges{Left: 4, Top: 1, Right: 2, Bottom: 3},
+		Position: layout.Absolute, Left: layout.Pt(10)})
+	for _, want := range []string{"direction:rtl;", "padding-block:1px 3px;", "padding-inline:4px 2px;", "inset-inline-start:10px;"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("%q has no %q", css, want)
+		}
+	}
+	if strings.Contains(css, "left:") {
+		t.Errorf("%q uses a physical side", css)
 	}
 }

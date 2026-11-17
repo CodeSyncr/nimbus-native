@@ -421,6 +421,6 @@ textarea.in{line-height:1.3}
 .tabbar button{flex:1;color:var(--muted,#6b7280);padding:14px 8px}
 .tabbar button.on{color:var(--ac,#2563eb);font-weight:600}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;justify-content:center;z-index:10}
-.ov>.md{position:relative!important;left:auto!important;top:auto!important;width:100%!important;max-width:560px;height:85%!important;background:var(--bg,#fff);border-radius:14px 14px 0 0;overflow:hidden}
+.ov>.md{position:relative!important;inset-inline:auto!important;top:auto!important;width:100%!important;max-width:560px;height:85%!important;background:var(--bg,#fff);border-radius:14px 14px 0 0;overflow:hidden}
 @media(min-width:700px){.ov{align-items:center}.ov>.md{border-radius:14px;height:min(85%,720px)!important}}
 `

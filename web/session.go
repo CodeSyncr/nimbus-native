@@ -295,6 +295,7 @@ type clientMessage struct {
 	H     float32 `json:"h"`
 	Scale float32 `json:"scale"`
 	Dark  bool    `json:"dark"`
+	RTL   bool    `json:"rtl"`
 	Path  string  `json:"path"`
 	Value float32 `json:"value"`
 	Name  string  `json:"name"`
@@ -305,7 +306,7 @@ func (s *session) receive(m clientMessage) {
 	var msg render.Message
 	switch m.T {
 	case "viewport":
-		msg = &render.Viewport{W: m.W, H: m.H, Scale: m.Scale, Platform: "web", Dark: m.Dark}
+		msg = &render.Viewport{W: m.W, H: m.H, Scale: m.Scale, Platform: "web", Dark: m.Dark, RTL: m.RTL}
 	case "press":
 		msg = &render.Press{Tag: m.Tag}
 	case "changed":
