@@ -579,6 +579,17 @@ the theme's, and the `Chrome` op restyles what the platform draws —
 navigation and tab bars, screen and modal backgrounds, Android's status and
 navigation bars.
 
+### Right to left
+
+`ui.SetDirection(ui.DirAuto)` (or `ui.RTL`) lays the app out right to left
+when the phone's language reads that way; apps start left to right. The
+Go layout engine mirrors each right-to-left container's children, so
+`Left` and `Right` in styles mean start and end, and `Style.Dir` sets a
+subtree's direction (CSS `direction`). The `Chrome` op carries the
+direction for what the platform lays out: iOS gives its navigation and tab
+controllers the layout-direction trait, Android places its bar, tabs and
+sliders by hand, and the web sets the page's `dir` and writes logical CSS.
+
 ## Forms
 
 ```go

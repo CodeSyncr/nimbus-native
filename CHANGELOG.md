@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Right-to-left layouts. `ui.SetDirection(ui.DirAuto)` mirrors the app when
+  the phone's (or the visitor's) language reads right to left, and
+  `ui.RTL` always does; apps stay left to right until they opt in, and the
+  direction can change while the app runs. Rows run from the right, and
+  `Left` and `Right` in padding, margins, insets, corners and text
+  alignment mean start and end. `Style.Dir` keeps a subtree left to right
+  (a phone number) or mirrors one. Directional icons, safe-area insets,
+  SwipeRow and Carousel follow; native bars, back buttons and gestures,
+  push transitions, tabs, sliders and inputs mirror on iOS, Android and
+  the web. `ui.UseRTL` is for components that follow the finger: gestures
+  still report physical directions. Canvas, maps, video, web views and 3D
+  scenes don't mirror.
+- The layout engine's Chromium conformance fixtures each have a
+  right-to-left twin.
+- New Android projects declare `android:supportsRtl="true"`; add it to
+  older projects' manifests so the views Android draws itself mirror too.
+- The showcase has the cafe in Arabic (`SHOWCASE=rtl`).
+
 ## 0.0.14 (2026-11-11)
 
 - The camera view in the browser: `cameraview.View` is a live `<video>`,
