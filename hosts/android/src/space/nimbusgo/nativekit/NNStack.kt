@@ -26,11 +26,12 @@ internal class NNStack(c: Context, private val r: Renderer, private val stackTag
     private val leaving = HashSet<View>()
     private var reportedW = 0
     private var reportedH = 0
+    private var rtl = false
 
     init {
         bar.setBackgroundColor(0xffffffff.toInt())
         bar.elevation = 4 * d
-        back.text = "←"
+        back.text = "\u2190"
         back.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24f)
         back.setTextColor(0xff111827.toInt())
         back.gravity = Gravity.CENTER
@@ -39,7 +40,7 @@ internal class NNStack(c: Context, private val r: Renderer, private val stackTag
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20f)
         title.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         title.setTextColor(0xff111827.toInt())
-        title.gravity = Gravity.CENTER_VERTICAL
+        title.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
         title.isSingleLine = true
         bar.addView(back, FrameLayout.LayoutParams(px(56f), px(56f)))
         bar.addView(title, FrameLayout.LayoutParams(-1, px(56f)))
@@ -97,8 +98,19 @@ internal class NNStack(c: Context, private val r: Renderer, private val stackTag
 
     val depth: Int get() = screens.size
 
+    /** Right to left: the back arrow at the right, pointing right, and screens pushed from the left. */
+    fun setRtl(on: Boolean) {
+        if (on == rtl) return
+        rtl = on
+        back.text = if (rtl) "\u2192" else "\u2190"
+        (back.layoutParams as FrameLayout.LayoutParams).gravity = Gravity.TOP or if (rtl) Gravity.RIGHT else Gravity.LEFT
+        title.gravity = Gravity.CENTER_VERTICAL or if (rtl) Gravity.RIGHT else Gravity.LEFT
+        updateBar()
+    }
+
     private fun slide(under: View, top: View, push: Boolean) {
-        val w = width.toFloat()
+        // A pushed screen comes in from the end side: the right, or the left right to left.
+        val w = if (rtl) -width.toFloat() else width.toFloat()
         under.visibility = VISIBLE
         if (push) {
             top.translationX = w
@@ -132,7 +144,10 @@ internal class NNStack(c: Context, private val r: Renderer, private val stackTag
         title.text = top?.let { titles[it] } ?: ""
         val canGoBack = screens.size > 1
         back.visibility = if (canGoBack) VISIBLE else GONE
-        (title.layoutParams as FrameLayout.LayoutParams).leftMargin = px(if (canGoBack) 72f else 16f)
+        val lp = title.layoutParams as FrameLayout.LayoutParams
+        val start = px(if (canGoBack) 72f else 16f)
+        lp.leftMargin = if (rtl) px(16f) else start
+        lp.rightMargin = if (rtl) start else px(16f)
         title.requestLayout()
     }
 

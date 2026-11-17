@@ -54,7 +54,12 @@ class NimbusView(c: Context, schema: Long) : ViewGroup(c) {
     /** The theme's background here, and its bar color on the system bars. */
     internal fun applyChrome(c: Render.Chrome) {
         setBackgroundColor(Renderer.argb(c.background))
+        // Android mirrors what it lays out itself (bars, back arrows, tab
+        // order, sliders); Go mirrors its own frames. Set either way, so
+        // the phone's language doesn't flip an app that stays left to right.
+        layoutDirection = if (c.rtl) LAYOUT_DIRECTION_RTL else LAYOUT_DIRECTION_LTR
         val window = (context as? android.app.Activity)?.window ?: return
+        window.decorView.layoutDirection = layoutDirection
         @Suppress("DEPRECATION")
         run {
             window.statusBarColor = Renderer.argb(c.bar)

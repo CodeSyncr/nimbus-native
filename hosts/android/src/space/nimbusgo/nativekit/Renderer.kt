@@ -103,6 +103,7 @@ class Renderer internal constructor(private val root: NimbusView) {
             w = wPx / density, h = hPx / density, scale = density,
             safeTop = top / density, safeBottom = bottom / density, safeLeft = left / density, safeRight = right / density,
             platform = "android", dark = dark, keyboard = keyboardPx / density,
+            rtl = android.text.TextUtils.getLayoutDirectionFromLocale(android.os.LocaleList.getDefault()[0]) == View.LAYOUT_DIRECTION_RTL,
         )
         if (v == lastViewport) return
         lastViewport = v
@@ -296,6 +297,13 @@ class Renderer internal constructor(private val root: NimbusView) {
     /** Theme what the platform draws: bars, modal backgrounds, placeholders. */
     private fun style(v: View) {
         val c = chrome
+        // Placed by hand from Go's direction: Android's own layout direction
+        // needs android:supportsRtl, which older projects lack.
+        when (v) {
+            is NNStack -> v.setRtl(c.rtl)
+            is NNTabs -> v.setRtl(c.rtl)
+            is NNSlider -> v.scaleX = if (c.rtl) -1f else 1f
+        }
         if (c.bar == 0L) return
         when (v) {
             is NNStack -> v.style(argb(c.bar), argb(c.barText), argb(c.border))
@@ -407,8 +415,8 @@ class Renderer internal constructor(private val root: NimbusView) {
         if (o.color != 0L) t.setTextColor(argb(o.color))
         val g = when (o.align) {
             Render.Align.CENTER -> Gravity.CENTER_HORIZONTAL
-            Render.Align.END -> Gravity.END
-            else -> Gravity.START
+            Render.Align.END -> Gravity.RIGHT // Go has already swapped start and end right to left
+            else -> Gravity.LEFT
         }
         t.gravity = g or Gravity.TOP
         // Style.Padding: the text keeps this far inside the frame.
@@ -536,8 +544,11 @@ class Renderer internal constructor(private val root: NimbusView) {
             if (o.multiline != multiline) {
                 multiline = o.multiline
                 isSingleLine = !multiline
-                gravity = if (multiline) Gravity.TOP or Gravity.START else Gravity.CENTER_VERTICAL or Gravity.START
             }
+            // Its own direction, which a phone-number field can keep left to right.
+            val side = if (o.rtl) Gravity.RIGHT else Gravity.LEFT
+            gravity = side or if (multiline) Gravity.TOP else Gravity.CENTER_VERTICAL
+            textDirection = if (o.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
             submits = o.submit
             imeOptions = if (o.submit) android.view.inputmethod.EditorInfo.IME_ACTION_SEND else android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED
             if (o.autoFocus && !focusedOnce) {

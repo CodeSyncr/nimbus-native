@@ -26,6 +26,7 @@ internal class NNTabs(c: Context, private val r: Renderer, private val tabsTag: 
     private var muted = 0xff6b7280.toInt()
     private var reportedW = 0
     private var reportedH = 0
+    private var rtl = false
 
     init {
         bar.orientation = LinearLayout.HORIZONTAL
@@ -47,11 +48,23 @@ internal class NNTabs(c: Context, private val r: Renderer, private val tabsTag: 
                 (v.parent as? ViewGroup)?.removeView(v)
                 addView(v, indexOfChild(bar)) // tabs under the bar
             }
-            val item = items.getOrPut(v) { newItem() }
-            if (item.parent == null) bar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
-            item.setOnClickListener { pick(i) }
+            items.getOrPut(v) { newItem() }.setOnClickListener { pick(i) }
         }
+        order()
         show()
+    }
+
+    /** Right to left: the first tab at the right. */
+    fun setRtl(on: Boolean) {
+        if (on == rtl) return
+        rtl = on
+        order()
+    }
+
+    private fun order() {
+        val inOrder = tabs.mapNotNull { items[it] }
+        bar.removeAllViews()
+        (if (rtl) inOrder.reversed() else inOrder).forEach { bar.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
     }
 
     /** Bar colors from the theme. */

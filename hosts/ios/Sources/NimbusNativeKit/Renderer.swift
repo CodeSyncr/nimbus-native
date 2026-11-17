@@ -146,7 +146,7 @@ public final class Renderer {
                                 safeTop: Float(inset.top), safeBottom: Float(inset.bottom),
                                 safeLeft: Float(inset.left), safeRight: Float(inset.right),
                                 platform: "ios", dark: container.traitCollection.userInterfaceStyle == .dark,
-                                keyboard: Float(keyboard))
+                                keyboard: Float(keyboard), rtl: Renderer.phoneRTL)
         if v != lastViewport, size.width > 0 {
             lastViewport = v
             send(.viewport(v))
@@ -525,7 +525,20 @@ public final class Renderer {
 
     fileprivate func send(_ m: Render.Message) { try? Bridge.shared.send(Data(m.encode())) }
 
+    /// The phone's first language reads right to left.
+    static var phoneRTL: Bool {
+        Locale.characterDirection(forLanguage: Locale.preferredLanguages.first ?? "en") == .rightToLeft
+    }
+
     private func applyChrome(_ c: Render.Chrome) {
+        if c.rtl != chrome.rtl || views.isEmpty {
+            // UIKit mirrors what it lays out itself: bars, back buttons and
+            // the back swipe, push transitions, tab order, alerts. Go
+            // mirrors its own frames.
+            // Views UIKit makes later (alerts, menus) take it from here.
+            UIView.appearance().semanticContentAttribute = c.rtl ? .forceRightToLeft : .unspecified
+            container.semanticContentAttribute = semantic(c)
+        }
         chrome = c
         container.backgroundColor = color(c.background)
         for v in views.values {
@@ -1307,6 +1320,29 @@ final class Decor {
     }
 }
 
+/// The Chrome's direction, for UIKit.
+func semantic(_ c: Render.Chrome) -> UISemanticContentAttribute {
+    c.rtl ? .forceRightToLeft : .forceLeftToRight
+}
+
+/// Gives a navigation or tab controller the layout direction trait, which
+/// flips its back chevron, push transitions and back swipe.
+func layOut(_ vc: UIViewController, rtl: Bool) {
+    let dir: UITraitEnvironmentLayoutDirection = rtl ? .rightToLeft : .leftToRight
+    if #available(iOS 17.0, *) {
+        vc.traitOverrides.layoutDirection = dir
+    } else {
+        vc.parent?.setOverrideTraitCollection(UITraitCollection(layoutDirection: dir), forChild: vc)
+    }
+}
+
+/// Sets a direction on a view UIKit lays out and on everything inside it:
+/// bars keep their own subviews' directions from when they were made.
+func mirror(_ v: UIView, _ d: UISemanticContentAttribute) {
+    v.semanticContentAttribute = d
+    for s in v.subviews { mirror(s, d) }
+}
+
 /// 0xRRGGBBAA → UIColor; 0 means unset.
 func color(_ c: UInt32) -> UIColor? {
     guard c != 0 else { return nil }
@@ -1468,6 +1504,12 @@ final class NNInput: UIView, UITextViewDelegate {
         }
         field.keyboardType = type
         area?.keyboardType = type
+        let align: NSTextAlignment = o.rtl ? .right : .left
+        let dir: UISemanticContentAttribute = o.rtl ? .forceRightToLeft : .forceLeftToRight
+        for v in [field, area, hint] as [UIView?] { v?.semanticContentAttribute = dir }
+        field.textAlignment = align
+        area?.textAlignment = align
+        hint.textAlignment = align
         submits = o.submit
         field.returnKeyType = o.submit ? .send : .default
         area?.returnKeyType = o.submit ? .send : .default
@@ -1610,6 +1652,7 @@ final class NNStackView: UIView, UINavigationControllerDelegate {
     let stackTag: UInt32
     private weak var renderer: Renderer?
     private var depth = 0 // the depth Go last asked for
+    private var dir = UISemanticContentAttribute.unspecified
 
     init(renderer: Renderer, tag: UInt32) {
         self.renderer = renderer
@@ -1628,11 +1671,16 @@ final class NNStackView: UIView, UINavigationControllerDelegate {
         if window != nil, nav.parent == nil, let host = owningViewController(self) ?? renderer?.viewController {
             host.addChild(nav)
             nav.didMove(toParent: host)
+            layOut(nav, rtl: dir == .forceRightToLeft) // before iOS 17 the trait goes through the parent
         }
     }
 
-    /// Bar colors from the theme.
+    /// Bar colors from the theme, and its direction.
     func style(_ c: Render.Chrome) {
+        dir = semantic(c)
+        nav.view.semanticContentAttribute = dir
+        mirror(nav.navigationBar, dir)
+        layOut(nav, rtl: c.rtl)
         guard c.bar != 0 else { return }
         let a = UINavigationBarAppearance()
         a.configureWithOpaqueBackground()
@@ -1660,6 +1708,10 @@ final class NNStackView: UIView, UINavigationControllerDelegate {
         } else if controllers != current {
             nav.setViewControllers(controllers, animated: false)
         }
+    }
+
+    func navigationController(_ n: UINavigationController, willShow vc: UIViewController, animated: Bool) {
+        mirror(n.navigationBar, dir) // the bar makes a back button's views as it shows one
     }
 
     func navigationController(_ n: UINavigationController, didShow vc: UIViewController, animated: Bool) {
@@ -1745,11 +1797,15 @@ final class NNTabsView: UIView, UITabBarControllerDelegate {
         if window != nil, bar.parent == nil, let host = owningViewController(self) ?? renderer?.viewController {
             host.addChild(bar)
             bar.didMove(toParent: host)
+            layOut(bar, rtl: bar.tabBar.semanticContentAttribute == .forceRightToLeft)
         }
     }
 
-    /// Tab bar colors from the theme.
+    /// Tab bar colors from the theme, and its direction.
     func style(_ c: Render.Chrome) {
+        bar.view.semanticContentAttribute = semantic(c)
+        mirror(bar.tabBar, semantic(c))
+        layOut(bar, rtl: c.rtl)
         guard c.bar != 0 else { return }
         let a = UITabBarAppearance()
         a.configureWithOpaqueBackground()
