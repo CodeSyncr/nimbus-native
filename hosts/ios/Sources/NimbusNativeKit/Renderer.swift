@@ -860,6 +860,15 @@ final class NNCanvas: UIView {
             addGestureRecognizer(tap)
             addGestureRecognizer(pan)
         }
+        let was = whole != nil
+        whole = NNCanvas.wholeMotion(o)
+        if let _ = whole {
+            picStale = true
+            drawPic()
+        } else if was {
+            pic.isHidden = true
+            pic.contents = nil
+        }
         setNeedsDisplay()
         running()
     }
@@ -953,6 +962,9 @@ final class NNCanvas: UIView {
         let active = window != nil && clocks.values.contains { !$0.done }
         if active, link == nil {
             let l = CADisplayLink(target: Ticker(self), selector: #selector(Ticker.tick))
+            // Redrawing is the main thread's work: 60 a second is smooth, and
+            // half what ProMotion would ask for. A moved layer costs nothing.
+            if whole == nil { l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60) }
             l.add(to: .main, forMode: .common)
             link = l
         } else if !active {
@@ -971,7 +983,7 @@ final class NNCanvas: UIView {
         init(_ c: NNCanvas) { canvas = c }
         @objc func tick(_ l: CADisplayLink) {
             guard let c = canvas else { return l.invalidate() }
-            c.setNeedsDisplay()
+            c.tick()
         }
     }
 
@@ -979,8 +991,9 @@ final class NNCanvas: UIView {
                                                  .hardLight, .softLight, .difference, .exclusion, .hue, .saturation, .color, .luminosity,
                                                  .destinationOut, .sourceAtop, .plusLighter]
 
-    override func draw(_ rect: CGRect) {
-        guard let c = UIGraphicsGetCurrentContext(), d.w > 0, d.h > 0 else { return }
+    /// Every animation's number now, telling Go of runs that just ended, and
+    /// stopping the frame clock once none is left running.
+    private func advance() -> [Double] {
         let now = NNCanvas.now()
         var vals: [Double] = []
         for a in anims {
@@ -990,8 +1003,179 @@ final class NNCanvas: UIView {
             clocks[a.id] = clock
             if clock.done, !was, a.kind == 0 { emit?("anim", "\(Int(a.id)):\(Int(a.run))") }
         }
-        defer { if !clocks.values.contains(where: { !$0.done }) { running() } }
+        if !clocks.values.contains(where: { !$0.done }) { running() }
+        return vals
+    }
 
+    override func draw(_ rect: CGRect) {
+        guard let c = UIGraphicsGetCurrentContext(), d.w > 0, d.h > 0, whole == nil else { return }
+        paint(c, d, advance())
+    }
+
+    // MARK: Drawn once, moved by Core Animation
+    //
+    // A canvas whose whole drawing moves as one — it opens with a Motion, that
+    // Motion's Restore closes it, and nothing else in it animates: a spinning
+    // pizza, a pulsing dot — doesn't need redrawing every frame. Its picture is
+    // drawn once, with the Motion at rest, into a layer, and each frame only
+    // sets that layer's transform and opacity: the GPU's work, not the main
+    // thread's. Redrawn, a large canvas with shadows and gradients costs
+    // milliseconds a frame, 120 times a second on ProMotion phones.
+
+    /// One number of the Motion: following animation anim from from to to, or fixed at from.
+    private struct Part { var anim: Int? = nil, from: Double, to: Double = 0 }
+    private struct Whole {
+        var opacity = Part(from: 1), x = Part(from: 0), y = Part(from: 0), rotate = Part(from: 0), scale = Part(from: 1)
+        /// The drawing with the Motion at rest and no binds, to draw once.
+        var still = Render.Draw()
+    }
+    private var whole: Whole?
+    private lazy var pic: CALayer = {
+        let l = CALayer()
+        l.anchorPoint = .zero
+        layer.addSublayer(l)
+        return l
+    }()
+    private var picSize: CGSize = .zero
+    private var picStale = true
+
+    /// The Whole d is, or nil when it isn't one.
+    private static func wholeMotion(_ d: Render.Draw) -> Whole? {
+        let cmds = d.cmds, nums = d.nums
+        guard !d.touch, !d.anims.isEmpty, cmds.count >= 2 else { return nil }
+        var i = 0, n = 0
+        var pending: [Int: (Int, Double, Double)] = [:]
+        var w = Whole()
+        var stillCmds: [UInt8] = [], stillNums: [Float] = []
+        func binds() -> Bool {
+            while i < cmds.count, cmds[i] == 28 {
+                guard n + 4 <= nums.count else { return false }
+                pending[Int(nums[n])] = (Int(nums[n + 1]), Double(nums[n + 2]), Double(nums[n + 3]))
+                n += 4; i += 1
+            }
+            return i < cmds.count
+        }
+        func part(_ arg: Int) -> Part {
+            let fixed = n + arg < nums.count ? Double(nums[n + arg]) : 0
+            if let b = pending[arg] { return Part(anim: b.0, from: b.1, to: b.2) }
+            return Part(from: fixed)
+        }
+        guard binds() else { return nil }
+        switch cmds[i] {
+        case 17:
+            guard n < nums.count else { return nil }
+            w.opacity = part(0); n += 1
+            stillCmds.append(17); stillNums.append(1)
+        case 15:
+            guard pending.isEmpty else { return nil }
+            stillCmds.append(15)
+        default: return nil
+        }
+        i += 1; pending = [:]
+        guard binds() else { return nil }
+        if cmds[i] == 18 {
+            guard n + 2 <= nums.count else { return nil }
+            w.x = part(0); w.y = part(1); n += 2; i += 1; pending = [:]
+            stillCmds.append(18); stillNums += [Float(w.x.from), Float(w.y.from)]
+            guard binds() else { return nil }
+        }
+        if cmds[i] == 19 {
+            guard n + 1 <= nums.count else { return nil }
+            w.rotate = part(0); n += 1; i += 1; pending = [:]
+            guard binds() else { return nil }
+        }
+        if cmds[i] == 20 {
+            guard n + 2 <= nums.count else { return nil }
+            w.scale = part(0); n += 2; i += 1; pending = [:]
+        }
+        guard pending.isEmpty, [w.opacity, w.x, w.y, w.rotate, w.scale].contains(where: { $0.anim != nil }) else { return nil }
+        // The rest draws without animating, and the Motion's Restore ends it.
+        var depth = 1
+        for j in i..<cmds.count {
+            switch cmds[j] {
+            case 28: return nil
+            case 15, 17: depth += 1
+            case 16:
+                depth -= 1
+                if depth == 0, j != cmds.count - 1 { return nil }
+            default: break
+            }
+        }
+        guard depth == 0 else { return nil }
+        var still = d
+        still.cmds = stillCmds + cmds[i...]
+        still.nums = stillNums + nums[n...]
+        still.anims = []
+        w.still = still
+        return w
+    }
+
+    /// Draws the still picture into the layer, when the drawing or the size changed.
+    private func drawPic() {
+        guard let w = whole, d.w > 0, d.h > 0, bounds.width > 0, bounds.height > 0 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pic.isHidden = false
+        if picStale || picSize != bounds.size {
+            picStale = false
+            picSize = bounds.size
+            pic.setAffineTransform(.identity)
+            pic.frame = CGRect(origin: .zero, size: bounds.size)
+            let f = UIGraphicsImageRendererFormat.preferred()
+            f.opaque = false
+            pic.contents = UIGraphicsImageRenderer(size: bounds.size, format: f).image { ctx in
+                paint(ctx.cgContext, w.still, [])
+            }.cgImage
+            pic.contentsScale = f.scale
+        }
+        CATransaction.commit()
+        movePic()
+    }
+
+    /// Moves the still picture to where the Motion is now.
+    private func movePic() {
+        guard let w = whole, d.w > 0, d.h > 0 else { return }
+        let vals = advance()
+        func v(_ p: Part) -> CGFloat {
+            guard let a = p.anim, a < vals.count else { return CGFloat(p.from) }
+            return CGFloat(p.from + (p.to - p.from) * vals[a])
+        }
+        let s = min(bounds.width / CGFloat(d.w), bounds.height / CGFloat(d.h))
+        let m = CGAffineTransform(scaleX: s, y: s)
+            .concatenating(CGAffineTransform(translationX: (bounds.width - CGFloat(d.w) * s) / 2, y: (bounds.height - CGFloat(d.h) * s) / 2))
+        let k = v(w.scale)
+        let t = m.inverted()
+            .concatenating(CGAffineTransform(translationX: -CGFloat(w.x.from), y: -CGFloat(w.y.from)))
+            .concatenating(CGAffineTransform(scaleX: k, y: k))
+            .concatenating(CGAffineTransform(rotationAngle: v(w.rotate) * .pi / 180))
+            .concatenating(CGAffineTransform(translationX: v(w.x), y: v(w.y)))
+            .concatenating(m)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pic.setAffineTransform(t)
+        pic.opacity = Float(min(max(v(w.opacity), 0), 1))
+        CATransaction.commit()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if whole != nil { drawPic() }
+    }
+
+    /// Whether any of the canvas is on screen: one scrolled away, or under
+    /// another screen, isn't drawn.
+    fileprivate var onScreen: Bool {
+        guard let w = window, !isHidden, alpha > 0.01 else { return false }
+        return convert(bounds, to: nil).intersects(w.bounds)
+    }
+
+    /// One frame of the animations: the layer moved, or the drawing redrawn.
+    fileprivate func tick() {
+        guard onScreen else { return }
+        if whole != nil { movePic() } else { setNeedsDisplay() }
+    }
+
+    private func paint(_ c: CGContext, _ d: Render.Draw, _ vals: [Double]) {
         let s = min(bounds.width / CGFloat(d.w), bounds.height / CGFloat(d.h))
         scale = s
         ox = (bounds.width - CGFloat(d.w) * s) / 2
@@ -1578,16 +1762,21 @@ final class NNInput: UIView, UITextViewDelegate {
     func apply(_ o: Render.Input) {
         if o.multiline != multiline { switchMode(o.multiline) }
         let font = Renderer.font(o.font), ink = color(o.color) ?? .label
+        // The placeholder is the text's own colour, fainter: the system's grey
+        // follows the phone's dark mode, and on an app drawn light it vanishes.
+        let faint = color(o.color)?.withAlphaComponent(0.4) ?? .placeholderText
         if let area {
             if area.text != o.value { area.text = o.value }
             area.font = font
             area.textColor = ink
             hint.text = o.placeholder
             hint.font = font
+            hint.textColor = faint
             hint.isHidden = !o.value.isEmpty
         } else {
             if field.text != o.value { field.text = o.value }
-            field.placeholder = o.placeholder.isEmpty ? nil : o.placeholder
+            field.attributedPlaceholder = o.placeholder.isEmpty ? nil
+                : NSAttributedString(string: o.placeholder, attributes: [.foregroundColor: faint, .font: font])
             field.font = font
             field.textColor = ink
             field.isSecureTextEntry = o.secure
@@ -1683,13 +1872,20 @@ final class NNImageView: UIImageView {
     }()
     private var url = ""
 
+    /// The picture in data, decoded here, off the main thread. UIImage(data:)
+    /// alone decodes on first draw — on the main thread, as a list scrolls.
+    static func decoded(_ data: Data) -> UIImage? {
+        guard let img = UIImage(data: data) else { return nil }
+        return img.preparingForDisplay() ?? img
+    }
+
     /// The picture at url if it's loaded; otherwise nil, and loaded fires
     /// (on the main thread) once it is. For canvases.
     static func picture(_ url: String, _ loaded: @escaping () -> Void) -> UIImage? {
         if let hit = cache.object(forKey: url as NSString) { return hit }
         guard let u = URL(string: url) else { return nil }
         session.dataTask(with: u) { data, _, _ in
-            guard let data, let img = UIImage(data: data) else { return }
+            guard let data, let img = NNImageView.decoded(data) else { return }
             cache.setObject(img, forKey: url as NSString)
             DispatchQueue.main.async(execute: loaded)
         }.resume()
@@ -1712,7 +1908,7 @@ final class NNImageView: UIImageView {
         }
         guard let u = URL(string: o.url) else { return }
         let show = { [weak self] (data: Data?) -> Bool in
-            guard let data, let img = UIImage(data: data) else { return false }
+            guard let data, let img = NNImageView.decoded(data) else { return false }
             NNImageView.cache.setObject(img, forKey: o.url as NSString)
             DispatchQueue.main.async {
                 if self?.url == o.url { self?.image = img }

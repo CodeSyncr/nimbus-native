@@ -309,7 +309,7 @@ class Renderer internal constructor(private val root: NimbusView) {
             is NNStack -> v.style(argb(c.bar), argb(c.barText), argb(c.border))
             is NNTabs -> v.style(argb(c.bar), argb(c.accent), argb(c.textMuted))
             is NNModal -> v.setBackgroundColor(argb(c.background))
-            is NNInput -> v.setHintTextColor(argb(c.textMuted))
+            is NNInput -> if (!v.ownHint) v.setHintTextColor(argb(c.textMuted))
         }
     }
 
@@ -489,6 +489,8 @@ class Renderer internal constructor(private val root: NimbusView) {
 
     /** A single-line text field that reports edits (but not the runtime's own updates). */
     private class NNInput(c: Context, tag: Int, density: Float) : EditText(c) {
+        /** The placeholder follows the text's own colour, so the theme's doesn't replace it. */
+        var ownHint = false
         private var applying = false
 
         private var multiline = false
@@ -531,7 +533,13 @@ class Renderer internal constructor(private val root: NimbusView) {
             hint = o.placeholder.ifEmpty { null }
             setTextSize(TypedValue.COMPLEX_UNIT_PX, o.font.size * d)
             typeface = fontFor(o.font, context)
-            if (o.color != 0L) setTextColor(argb(o.color))
+            if (o.color != 0L) {
+                setTextColor(argb(o.color))
+                // The placeholder is the text's colour, fainter: the theme's
+                // follows dark mode, and on an app drawn light it vanishes.
+                setHintTextColor((argb(o.color) and 0x00FFFFFF) or 0x66000000)
+                ownHint = true
+            }
             var type = when (o.keyboard) {
                 Render.Keyboard.NUMBER -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                 Render.Keyboard.EMAIL -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS

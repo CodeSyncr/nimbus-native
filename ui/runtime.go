@@ -328,6 +328,10 @@ type measureKey struct {
 	mode layout.Mode
 }
 
+// perfLog is NIMBUS_PERF=1: a line per commit with what it cost, to find
+// what re-renders too often or too much.
+var perfLog = os.Getenv("NIMBUS_PERF") == "1"
+
 // commit renders the whole tree and sends what changed.
 func (rt *runtime) commit() {
 	t0 := time.Now()
@@ -383,7 +387,12 @@ func (rt *runtime) commit() {
 	rt.seq++
 	c.Seq, c.Ops = rt.seq, rt.ops
 	c.BuildNs, c.LayoutNs, c.Measures = uint64(t1.Sub(t0)), uint64(t2.Sub(t1)), rt.measures
-	rt.send(render.Encode(c))
+	enc := render.Encode(c)
+	if perfLog {
+		bridge.Logf("[nimbus] commit %d: build %.1fms, layout %.1fms (%d measures), %d ops, %d bytes",
+			c.Seq, float64(t1.Sub(t0).Microseconds())/1000, float64(t2.Sub(t1).Microseconds())/1000, rt.measures, len(c.Ops), len(enc))
+	}
+	rt.send(enc)
 	rt.ops = rt.ops[:0]
 
 	rt.saveNav()

@@ -19,6 +19,21 @@
 - New Android projects declare `android:supportsRtl="true"`; add it to
   older projects' manifests so the views Android draws itself mirror too.
 - The showcase has the cafe in Arabic (`SHOWCASE=rtl`).
+- iOS: an animated canvas whose whole drawing moves as one (it opens with
+  a `Motion`, that Motion's `Restore` closes it, and nothing else in it
+  animates: a spinning picture, a pulsing dot) is drawn once and moved by
+  Core Animation, instead of redrawn every frame on the main thread. A
+  380-point spinning pizza took the showcase-sized app from about 200% CPU
+  to 4% on the simulator. Other animated canvases redraw at most 60 times
+  a second (ProMotion asked for 120), and no canvas redraws while it's off
+  screen.
+- iOS: pictures from URLs are decoded off the main thread, not on first
+  draw while a list scrolls.
+- Input placeholders are the field's text colour, fainter (iOS and
+  Android). The system grey follows dark mode, and on an app drawn light
+  it all but vanished.
+- `NIMBUS_PERF=1` logs a line per commit: build and layout time, measures,
+  ops and bytes sent.
 - Keyboards close. iOS and Android: a tap outside the field being edited
   puts the keyboard away (tapping another field moves it there), and Return
   on a one-line field that doesn't submit is Done. iOS: dragging a `Scroll`
