@@ -41,6 +41,28 @@ class NimbusView(c: Context, schema: Long) : ViewGroup(c) {
         renderer.start(schema)
     }
 
+    /**
+     * A tap outside the text field being edited puts the keyboard away, as on
+     * iOS. The tap still goes where it was aimed; tapping another field moves
+     * the keyboard there instead.
+     */
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        val editing = findFocus() as? android.widget.EditText
+        val handled = super.dispatchTouchEvent(e)
+        if (e.actionMasked == android.view.MotionEvent.ACTION_UP && editing != null) {
+            val now = findFocus()
+            val r = android.graphics.Rect()
+            editing.getGlobalVisibleRect(r)
+            val inside = r.contains(e.rawX.toInt(), e.rawY.toInt())
+            if (!inside && (now === editing || now !is android.widget.EditText)) {
+                editing.clearFocus()
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                imm.hideSoftInputFromWindow(windowToken, 0)
+            }
+        }
+        return handled
+    }
+
     internal fun setRoot(v: View?) {
         if (rootView === v) return
         rootView?.let { removeView(it) }

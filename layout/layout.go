@@ -270,8 +270,17 @@ func (p *pass) layout(n *Node, availW float32, wMode Mode, availH float32, hMode
 		if !defined(w) || !defined(h) {
 			cw, ch := float32(0), float32(0)
 			if n.Measure != nil {
-				iw, im := inner(w, limitW, padH)
-				ih, hm := inner(h, limitH, padV)
+				// Offer the measure no more than the node's own max size, or
+				// text wraps for a width it won't get and comes out too short.
+				mw, mh := limitW, limitH
+				if defined(maxW) && (!defined(mw) || maxW < mw) {
+					mw = maxW
+				}
+				if defined(maxH) && (!defined(mh) || maxH < mh) {
+					mh = maxH
+				}
+				iw, im := inner(w, mw, padH)
+				ih, hm := inner(h, mh, padV)
 				cw, ch = n.Measure(iw, im, ih, hm)
 			}
 			if !defined(w) {

@@ -19,6 +19,36 @@
 - New Android projects declare `android:supportsRtl="true"`; add it to
   older projects' manifests so the views Android draws itself mirror too.
 - The showcase has the cafe in Arabic (`SHOWCASE=rtl`).
+- Keyboards close. iOS and Android: a tap outside the field being edited
+  puts the keyboard away (tapping another field moves it there), and Return
+  on a one-line field that doesn't submit is Done. iOS: dragging a `Scroll`
+  down closes it too. Before, nothing did, and the number pad has no Return
+  key at all.
+- iOS: an app opened from the home screen had its output (`fmt.Println`,
+  `log`, panics) on /dev/null. It now goes to the system log, subsystem
+  `space.nimbusgo.native`, so Console.app, Xcode and `log stream` show it,
+  as logcat does on Android. Launched from `nimbus native run` or Xcode, it
+  still shows in that console, once.
+- Fixed: `Style.With` dropped `Gradient`, `Shadow`, `Scale`, `Rotate`,
+  `Blur`, `Corners`, `LetterSpacing`, `LineHeight`, `TabularDigits` and
+  `MinScale`, so a base style's shadow or gradient vanished as soon as it
+  was extended.
+- `ui.Hex` takes `#rgba`, as CSS does.
+- `ui.Transparent`. `Hex("#00000000")` is the zero Color, which means
+  "unset": a border given it drew in the default black.
+- Fixed: variable fonts (one file for every weight, as Google Fonts ships
+  them) drew at their default weight. iOS and Android now set the font's
+  `wght` axis to `FontWeight`; static fonts are unchanged.
+- Fixed: a text with a `MaxWidth` that wasn't stretched (in a row, or a
+  column aligned start or centre) was measured at the full width it was
+  offered, so it came out a line short and was cut off.
+- Fixed on iOS: a text with a `LineHeight` stayed on one line, cut off
+  with an ellipsis, instead of wrapping.
+- Changed on iOS: `Scroll` no longer adds the status bar and home
+  indicator to its content inset. Go lays out the safe area
+  (`ui.SafeArea`), as on Android and the web, so a full-bleed scroll (a
+  hero image under the status bar) starts at the top of the screen. A
+  scroll that should stay clear of the bars goes inside a `SafeArea`.
 
 ## 0.0.14 (2026-11-11)
 

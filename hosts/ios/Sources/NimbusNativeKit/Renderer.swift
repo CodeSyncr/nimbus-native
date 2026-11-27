@@ -42,9 +42,21 @@ open class NimbusViewController: UIViewController {
         Plugins.boot()
         renderer.start()
         // The keyboard covers part of the screen: tell Go how much, so SafeArea pads clear of it.
+        // A tap outside a text field puts the keyboard away (the number pad has
+        // no Return key). It never takes the tap: buttons under it still work.
+        let dismiss = UITapGestureRecognizer(target: self, action: #selector(tappedOutside(_:)))
+        dismiss.cancelsTouchesInView = false
+        dismiss.delegate = keyboardTaps
+        view.addGestureRecognizer(dismiss)
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    private let keyboardTaps = KeyboardTaps()
+
+    @objc private func tappedOutside(_ g: UITapGestureRecognizer) {
+        view.endEditing(true)
     }
 
     @objc private func keyboardChanged(_ n: Notification) {
@@ -66,6 +78,34 @@ open class NimbusViewController: UIViewController {
     open override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
         renderer.sendViewport()
+    }
+}
+
+/// Decides which taps put the keyboard away: any not on a text field or text
+/// view (tapping another field moves the keyboard there instead), and only
+/// while one is being edited.
+final class KeyboardTaps: NSObject, UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var v = touch.view
+        while let x = v {
+            if x is UITextField || x is UITextView || x is NNInput { return false }
+            v = x.superview
+        }
+        return g.view?.window?.firstResponder(in: g.view) != nil
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+}
+
+private extension UIWindow {
+    /// The view being edited inside root, if any.
+    func firstResponder(in root: UIView?) -> UIView? {
+        func find(_ v: UIView) -> UIView? {
+            if v.isFirstResponder { return v }
+            for s in v.subviews { if let r = find(s) { return r } }
+            return nil
+        }
+        return root.flatMap(find)
     }
 }
 
@@ -353,7 +393,13 @@ public final class Renderer {
             let p = NNPressable()
             p.addAction(UIAction { [weak self] _ in self?.press(tag: o.tag) }, for: .touchUpInside)
             v = p
-        case .scroll: v = UIScrollView()
+        case .scroll:
+            let sv = UIScrollView()
+            // Go lays out the safe area (ui.SafeArea), as Android and the web do: a
+            // full-bleed scroll mustn't get the status bar's inset added again.
+            sv.contentInsetAdjustmentBehavior = .never
+            sv.keyboardDismissMode = .interactive // drag the content down to put the keyboard away
+            v = sv
         case .input:
             let input = NNInput { [weak self] text in self?.send(.changed(Render.Changed(tag: o.tag, text: text))) }
             input.onSubmit = { [weak self] in self?.send(.submitted(Render.Submitted(tag: o.tag))) }
@@ -479,18 +525,35 @@ public final class Renderer {
     }
 
     private func text(_ l: UILabel, _ o: Render.Text) {
+        // The label's own settings first: set after an attributed text, UILabel
+        // rebuilds its paragraph style from them and loses Style.LineHeight.
+        let align: NSTextAlignment = o.align == .center ? .center : o.align == .end ? .right : .left
         l.font = Renderer.font(o.font)
+        l.textAlignment = align
+        l.numberOfLines = Int(o.lines)
+        l.lineBreakMode = .byTruncatingTail
+        if o.spans.isEmpty { l.textColor = color(o.color) ?? .label } // spans carry their own
+        // A line height's paragraph style carries the alignment, and an ellipsis
+        // when the text is one line (wrapping otherwise, so it isn't kept to one).
+        func para(_ s: NSMutableAttributedString) {
+            guard s.length > 0, let p = s.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle,
+                  let m = p.mutableCopy() as? NSMutableParagraphStyle else { return }
+            m.alignment = align
+            if o.lines == 1 { m.lineBreakMode = .byTruncatingTail }
+            s.addAttribute(.paragraphStyle, value: m, range: NSRange(location: 0, length: s.length))
+        }
         if !o.spans.isEmpty {
-            l.attributedText = Renderer.rich(o.spans, base: o.font)
+            let s = NSMutableAttributedString(attributedString: Renderer.rich(o.spans, base: o.font))
+            para(s)
+            l.attributedText = s
         } else if let attrs = Renderer.extraAttributes(o.font) {
-            l.attributedText = NSAttributedString(string: o.text, attributes: attrs)
+            let s = NSMutableAttributedString(string: o.text, attributes: attrs)
+            para(s)
+            l.attributedText = s
         } else {
             l.attributedText = nil
             l.text = o.text
         }
-        if o.spans.isEmpty { l.textColor = color(o.color) ?? .label } // spans carry their own
-        l.textAlignment = o.align == .center ? .center : o.align == .end ? .right : .left
-        l.numberOfLines = Int(o.lines)
         // Shrink to fit (Style.MinScale): one line, smaller rather than cut.
         l.adjustsFontSizeToFitWidth = o.minScale > 0
         l.minimumScaleFactor = o.minScale > 0 ? CGFloat(o.minScale) : 0
@@ -592,9 +655,18 @@ public final class Renderer {
             : rich(m.spans, base: m.font).boundingRect(with: size, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
         let line = m.font.lineHeight > 0 ? CGFloat(m.font.lineHeight) : font.lineHeight
         var h = ceil(r.height)
+        if m.font.lineHeight > 0 { h = wholeLines(r.height, line) }
         if m.lines > 0 { h = min(h, ceil(line * CGFloat(m.lines))) }
         if m.text.isEmpty { h = ceil(line) }
         return Data(Render.Message.textSize(Render.TextSize(w: Float(ceil(r.width)), h: Float(h))).encode())
+    }
+
+    /// A height in whole lines of a fixed line height. boundingRect comes up a
+    /// point or two short of n × lineHeight, and UILabel drops a last line that
+    /// doesn't fit whole.
+    static func wholeLines(_ h: CGFloat, _ line: CGFloat) -> CGFloat {
+        guard line > 0 else { return ceil(h) }
+        return ceil(max(1, (h / line).rounded()) * line)
     }
 
     /// A rich text (ui.Rich): each run in its own font, spacing and color, the
@@ -623,7 +695,10 @@ public final class Renderer {
             let p = NSMutableParagraphStyle()
             p.minimumLineHeight = CGFloat(f.lineHeight)
             p.maximumLineHeight = CGFloat(f.lineHeight)
-            p.lineBreakMode = .byTruncatingTail
+            // Wrap, not truncate: a paragraph style's truncating mode lays the text
+            // out on one line, in measuring and drawing alike. The label truncates
+            // the last line itself (lineBreakMode, set after the text).
+            p.lineBreakMode = .byWordWrapping
             a[.paragraphStyle] = p
             // Centre the glyphs in the taller (or shorter) line.
             a[.baselineOffset] = (CGFloat(f.lineHeight) - font(f).lineHeight) / 4
@@ -647,8 +722,12 @@ public final class Renderer {
         let w = f.weight == 0 ? 400 : Int(f.weight)
         let weight = weights[max(0, min(8, w / 100 - 1))]
         if !f.family.isEmpty, let family = Fonts.families[f.family] {
+            // The weight trait picks a static font's face; a variable font has one
+            // face, so also set its wght axis (static fonts ignore the variation).
+            let wght = 0x7767_6874 // 'wght'
             let desc = UIFontDescriptor(fontAttributes: [.family: family,
-                                                         .traits: [UIFontDescriptor.TraitKey.weight: weight]])
+                                                         .traits: [UIFontDescriptor.TraitKey.weight: weight],
+                                                         UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [wght: w]])
             return UIFont(descriptor: desc, size: CGFloat(f.size))
         }
         return .systemFont(ofSize: CGFloat(f.size), weight: weight)
@@ -1419,7 +1498,20 @@ final class NNLabel: UILabel {
     override func drawText(in rect: CGRect) {
         let r = rect.inset(by: inset)
         let fit = super.textRect(forBounds: r, limitedToNumberOfLines: numberOfLines)
-        super.drawText(in: CGRect(x: r.minX, y: r.minY, width: r.width, height: min(fit.height, r.height)))
+        // UILabel's textRect ignores a paragraph's minimum line height
+        // (Style.LineHeight taller than the font's own): measure the text as
+        // the renderer did, or only the first line fits and is cut off.
+        var height = fit.height
+        if let a = attributedText, a.length > 0 {
+            let b = a.boundingRect(with: CGSize(width: r.width, height: .greatestFiniteMagnitude),
+                                   options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+            var bh = ceil(b.height)
+            if let p = a.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle, p.minimumLineHeight > 0 {
+                bh = Renderer.wholeLines(b.height, p.minimumLineHeight)
+            }
+            height = max(height, bh)
+        }
+        super.drawText(in: CGRect(x: r.minX, y: r.minY, width: r.width, height: min(height, r.height)))
     }
 }
 
@@ -1460,8 +1552,11 @@ final class NNInput: UIView, UITextViewDelegate {
     private lazy var field: UITextField = {
         let f = UITextField()
         f.addAction(UIAction { [weak self, weak f] _ in self?.onChange(f?.text ?? "") }, for: .editingChanged)
-        // Return: send, keeping the keyboard up (a chat goes on).
-        f.addAction(UIAction { [weak self] _ in if self?.submits == true { self?.onSubmit?() } }, for: .primaryActionTriggered)
+        // Return: send, keeping the keyboard up (a chat goes on); in a field
+        // that doesn't submit, Return is done and puts the keyboard away.
+        f.addAction(UIAction { [weak self, weak f] _ in
+            if self?.submits == true { self?.onSubmit?() } else { f?.resignFirstResponder() }
+        }, for: .primaryActionTriggered)
         return f
     }()
     private var area: UITextView?
@@ -1513,7 +1608,7 @@ final class NNInput: UIView, UITextViewDelegate {
         area?.textAlignment = align
         hint.textAlignment = align
         submits = o.submit
-        field.returnKeyType = o.submit ? .send : .default
+        field.returnKeyType = o.submit ? .send : .done
         area?.returnKeyType = o.submit ? .send : .default
         if o.autoFocus && !focusedOnce {
             focusedOnce = true

@@ -550,7 +550,13 @@ class Renderer internal constructor(private val root: NimbusView) {
             gravity = side or if (multiline) Gravity.TOP else Gravity.CENTER_VERTICAL
             textDirection = if (o.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
             submits = o.submit
-            imeOptions = if (o.submit) android.view.inputmethod.EditorInfo.IME_ACTION_SEND else android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED
+            // Send on an input that submits; Done (which puts the keyboard away) on a
+            // one-line field that doesn't.
+            imeOptions = when {
+                o.submit -> android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+                !o.multiline -> android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                else -> android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED
+            }
             if (o.autoFocus && !focusedOnce) {
                 focusedOnce = true
                 post {
@@ -673,11 +679,29 @@ class Renderer internal constructor(private val root: NimbusView) {
         }
 
         private val families = HashMap<String, Typeface?>()
+        private val weighted = HashMap<String, Typeface?>()
 
         /** The typeface for a font: a family the app bundles (assets/fonts/<family>.ttf or
-         *  .otf, added by `nimbus native font add`) or the system's, at the weight. */
+         *  .otf, added by `nimbus native font add`) or the system's, at the weight. A
+         *  variable font is set to the weight on its wght axis (static fonts ignore it), so
+         *  it isn't drawn at its default weight with a synthetic bold. */
         fun fontFor(f: Render.Font, c: Context): Typeface {
             val w = if (f.weight == 0) 400 else f.weight
+            if (f.family.isNotEmpty() && Build.VERSION.SDK_INT >= 26) {
+                val tf = synchronized(weighted) {
+                    weighted.getOrPut("${f.family}:$w") {
+                        listOf("ttf", "otf").firstNotNullOfOrNull { ext ->
+                            try {
+                                Typeface.Builder(c.assets, "fonts/${f.family}.$ext")
+                                    .setWeight(w).setFontVariationSettings("'wght' $w").build()
+                            } catch (e: RuntimeException) {
+                                null
+                            }
+                        }
+                    }
+                }
+                if (tf != null) return tf
+            }
             val base = if (f.family.isEmpty()) Typeface.DEFAULT else synchronized(families) {
                 families.getOrPut(f.family) {
                     listOf("ttf", "otf").firstNotNullOfOrNull { ext ->

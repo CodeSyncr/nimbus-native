@@ -36,6 +36,20 @@ func TestMeasuredTextWraps(t *testing.T) {
 	}
 }
 
+// A text's MaxWidth narrows what it is measured in, so it wraps to the
+// width it gets and its height fits every line.
+func TestMeasuredTextMaxWidth(t *testing.T) {
+	for _, align := range []Align{AlignStretch, AlignStart, AlignCenter} {
+		text := &Node{Measure: fakeText(30, nil), Style: Style{MaxWidth: Pt(80)}} // 240 pt on one line
+		root := &Node{Style: Style{Width: Pt(200), Height: Pt(300), AlignItems: align}, Children: []*Node{text}}
+		root.Calculate(nan, nan)
+		// 80 pt → 10 chars a line → 3 lines (measured at 200 it was 2 lines, cut off).
+		if text.W != 80 || text.H != 48 {
+			t.Fatalf("align %v: text %v×%v, want 80×48", align, text.W, text.H)
+		}
+	}
+}
+
 func TestMeasuredTextInRow(t *testing.T) {
 	icon := &Node{Style: Style{Width: Pt(24), Height: Pt(24)}}
 	label := &Node{Measure: fakeText(40, nil), Style: Style{Grow: 1, Shrink: 1}}

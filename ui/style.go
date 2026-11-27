@@ -55,25 +55,34 @@ func All(v float32) Edges { return layout.All(v) }
 // 8 top and bottom.
 func XY(x, y float32) Edges { return Edges{Left: x, Top: y, Right: x, Bottom: y} }
 
-// Color is 0xRRGGBBAA. The zero Color means "unset".
+// Color is 0xRRGGBBAA. The zero Color means "unset", so Hex("#00000000")
+// is not transparent: use Transparent.
 type Color uint32
+
+// Transparent is a color that shows nothing: a border kept in place but not
+// seen (so turning it on doesn't move anything), a background faded to.
+const Transparent Color = 0xffffff00
 
 // RGB is an opaque color.
 func RGB(r, g, b uint8) Color { return Color(uint32(r)<<24 | uint32(g)<<16 | uint32(b)<<8 | 0xff) }
 
-// Hex parses "#rgb", "#rrggbb" or "#rrggbbaa". It panics on bad input, so
+// Hex parses "#rgb", "#rgba", "#rrggbb" or "#rrggbbaa". It panics on bad input, so
 // use it for constants.
 func Hex(s string) Color {
 	h := strings.TrimPrefix(s, "#")
-	if len(h) == 3 {
-		h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
+	if len(h) == 3 || len(h) == 4 { // #rgb and #rgba, as in CSS
+		long := make([]byte, 0, 8)
+		for i := 0; i < len(h); i++ {
+			long = append(long, h[i], h[i])
+		}
+		h = string(long)
 	}
 	if len(h) == 6 {
 		h += "ff"
 	}
 	v, err := strconv.ParseUint(h, 16, 32)
 	if err != nil || len(h) != 8 {
-		panic(fmt.Sprintf("ui.Hex(%q): want #rgb, #rrggbb or #rrggbbaa", s))
+		panic(fmt.Sprintf("ui.Hex(%q): want #rgb, #rgba, #rrggbb or #rrggbbaa", s))
 	}
 	return Color(v)
 }
@@ -281,6 +290,22 @@ func (s Style) With(o Style) Style {
 	}
 	s.Opacity = pick(s.Opacity, o.Opacity)
 	s.Clip = s.Clip || o.Clip
+	if o.Corners != 0 {
+		s.Corners = o.Corners
+	}
+	s.Scale, s.Rotate = pick(s.Scale, o.Scale), pick(s.Rotate, o.Rotate)
+	if o.Blur != 0 {
+		s.Blur = o.Blur
+	}
+	if o.Gradient != nil {
+		s.Gradient = o.Gradient
+	}
+	if o.Shadow != nil {
+		s.Shadow = o.Shadow
+	}
+	s.LetterSpacing, s.LineHeight = pick(s.LetterSpacing, o.LetterSpacing), pick(s.LineHeight, o.LineHeight)
+	s.TabularDigits = s.TabularDigits || o.TabularDigits
+	s.MinScale = pick(s.MinScale, o.MinScale)
 	s.FontSize = pick(s.FontSize, o.FontSize)
 	if o.FontFamily != "" {
 		s.FontFamily = o.FontFamily
